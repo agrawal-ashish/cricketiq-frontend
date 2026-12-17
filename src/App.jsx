@@ -12,7 +12,7 @@ const API_BASE_URL = "https://api.cricketiq.club";
 // security relies on Security Rules, not on hiding this config.
 import { initializeApp } from "firebase/app";
 import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut } from "firebase/auth";
-import { getFirestore, doc, getDoc, setDoc, updateDoc, onSnapshot, runTransaction, serverTimestamp, deleteField } from "firebase/firestore";
+import { initializeFirestore, doc, getDoc, setDoc, updateDoc, onSnapshot, runTransaction, serverTimestamp, deleteField } from "firebase/firestore";
 
 const firebaseConfig = {
   apiKey: "AIzaSyC2yyapAkZmri4JXHiLU2kFWsMYB8dUHoM",
@@ -26,7 +26,10 @@ const firebaseConfig = {
 const firebaseApp = initializeApp(firebaseConfig);
 const auth = getAuth(firebaseApp);
 const googleProvider = new GoogleAuthProvider();
-const db = getFirestore(firebaseApp);
+// Long polling instead of the default streaming channel: iOS Safari (and some
+// mobile networks) silently stall the streaming connection, which is why a
+// phone could sit on an old question while the laptop moved on.
+const db = initializeFirestore(firebaseApp, { experimentalForceLongPolling: true });
 
 // ── MULTIPLAYER ROOMS ────────────────────────────────────────────────────────
 // Room state lives in Firestore, one document per room at rooms/{code}.
@@ -141,7 +144,7 @@ async function startRoomGame({ code }) {
     status: "playing",
     questions,
     currentQuestionIndex: 0,
-    questionStartedAt: Date.now(),
+    questionStartedAt: serverTimestamp(),
   };
   Object.keys(room.players || {}).forEach((pid) => {
     resetFields[`players.${pid}.score`] = 0;
@@ -167,9 +170,19 @@ async function advanceRoomQuestion({ code, expectedIndex, totalQuestions }) {
     if (nextIndex >= totalQuestions) {
       tx.update(roomRef, { status: "finished" });
     } else {
-      tx.update(roomRef, { currentQuestionIndex: nextIndex, questionStartedAt: Date.now() });
+      tx.update(roomRef, { currentQuestionIndex: nextIndex, questionStartedAt: serverTimestamp() });
     }
   });
+}
+
+// questionStartedAt is a Firestore server timestamp (or, for a write that hasn't
+// round-tripped yet, a local estimate of one). Older rooms stored plain numbers.
+function roomStartMs(room) {
+  const v = room && room.questionStartedAt;
+  if (!v) return null;
+  if (typeof v === "number") return v;
+  if (typeof v.toMillis === "function") return v.toMillis();
+  return null;
 }
 
 // ── ADSENSE CONFIG ───────────────────────────────────────────────────────────
@@ -411,6 +424,22 @@ function RoomScreen({ user, onExit, onSolo, onSignOut, onGameStart, onRequestSta
       }
     );
     return unsub;
+  }, [roomCode]);
+
+  // Safety net: if the live listener goes quiet, poll the room every 3s so a
+  // stalled phone still sees joiners and the game starting.
+  useEffect(() => {
+    if (!roomCode) return;
+    const id = setInterval(async () => {
+      try {
+        const snap = await getDoc(doc(db, "rooms", roomCode));
+        if (!snap.exists()) return;
+        const data = snap.data();
+        setRoom(data);
+        if (data.status === "playing") onGameStart?.(roomCode);
+      } catch { /* offline: try again next tick */ }
+    }, 3000);
+    return () => clearInterval(id);
   }, [roomCode]);
 
   // Defensive catch-up: iOS Safari (and mobile browsers generally) can
@@ -725,6 +754,8 @@ function RoomQuizScreen({ roomCode, playerId, onFinish, onLeave }) {
 
   const seenIndexRef = useRef(-1); // last question index we've already prepared locally
   const advanceTimeoutRef = useRef(null);
+  const lastSnapRef = useRef(Date.now()); // when we last heard from Firestore
+  const advanceTriedRef = useRef(-1);      // question index we've already tried to advance from
 
   // Live room state
   useEffect(() => {
@@ -733,7 +764,8 @@ function RoomQuizScreen({ roomCode, playerId, onFinish, onLeave }) {
       roomRef,
       (snap) => {
         if (!snap.exists()) { setError("This room no longer exists."); return; }
-        setRoom(snap.data());
+        lastSnapRef.current = Date.now();
+        setRoom(snap.data({ serverTimestamps: "estimate" }));
       },
       (err) => {
         console.error("Room quiz listener error:", err);
@@ -751,13 +783,27 @@ function RoomQuizScreen({ roomCode, playerId, onFinish, onLeave }) {
       if (document.visibilityState !== "visible") return;
       try {
         const snap = await getDoc(doc(db, "rooms", roomCode));
-        if (snap.exists()) setRoom(snap.data());
+        if (snap.exists()) { lastSnapRef.current = Date.now(); setRoom(snap.data({ serverTimestamps: "estimate" })); }
       } catch (err) {
         console.error("Visibility re-sync failed:", err);
       }
     };
     document.addEventListener("visibilitychange", handleVisible);
     return () => document.removeEventListener("visibilitychange", handleVisible);
+  }, [roomCode]);
+
+  // Safety net: if the live listener has been quiet for a few seconds, do a
+  // direct read. A phone whose connection stalls then recovers within ~3s
+  // instead of sitting on an old question.
+  useEffect(() => {
+    const id = setInterval(async () => {
+      if (Date.now() - lastSnapRef.current < 2500) return;
+      try {
+        const snap = await getDoc(doc(db, "rooms", roomCode));
+        if (snap.exists()) { lastSnapRef.current = Date.now(); setRoom(snap.data({ serverTimestamps: "estimate" })); }
+      } catch { /* offline: try again next tick */ }
+    }, 3000);
+    return () => clearInterval(id);
   }, [roomCode]);
 
   // When the shared question index changes, prepare that question locally
@@ -778,9 +824,10 @@ function RoomQuizScreen({ roomCode, playerId, onFinish, onLeave }) {
   // than each device's own clock starting fresh — keeps everyone's timer
   // showing roughly the same remaining time regardless of render timing.
   useEffect(() => {
-    if (!room?.questionStartedAt) return;
+    const startMs = roomStartMs(room);
+    if (!startMs) return;
     const tick = () => {
-      const elapsed = Math.floor((Date.now() - room.questionStartedAt) / 1000);
+      const elapsed = Math.floor((Date.now() - startMs) / 1000);
       setSecondsLeft(Math.max(0, ROOM_TIMER_SECONDS - elapsed));
     };
     tick();
@@ -793,7 +840,7 @@ function RoomQuizScreen({ roomCode, playerId, onFinish, onLeave }) {
   const hasAnsweredCurrent = me && (me.lastAnsweredIndex ?? -1) >= (room?.currentQuestionIndex ?? 0);
 
   const submitAnswer = async (idx, wasSkip) => {
-    if (!room || !preparedQ || chosen !== null) return;
+    if (!room || !preparedQ || chosen !== null || secondsLeft <= 0) return;
     setChosen(idx ?? -1);
     const correct = !wasSkip && idx === preparedQ.correctIdx;
     const bonus = streak >= 4 ? 10 : streak >= 2 ? 5 : 0;
@@ -818,7 +865,7 @@ function RoomQuizScreen({ roomCode, playerId, onFinish, onLeave }) {
       // That round-trip wait is the most likely explanation for the delay:
       // when the host answers last, the room previously wouldn't advance
       // until either that round-trip completed or the timer ran out.
-      if (isHost) {
+      {
         const othersReady = Object.entries(room.players || {})
           .filter(([id]) => id !== playerId)
           .every(([, p]) => (p.lastAnsweredIndex ?? -1) >= questionIndex);
@@ -845,29 +892,37 @@ function RoomQuizScreen({ roomCode, playerId, onFinish, onLeave }) {
     submitAnswer(null, true);
   };
 
-  // Host-only: watch for "everyone's answered" and advance immediately
-  // rather than waiting out the rest of the timer.
+  // ANY player's device watches for "everyone's answered" and advances. The
+  // transaction only lets the first attempt win, so it's safe for all of them
+  // to try — and the game no longer depends on the host's phone staying awake.
   useEffect(() => {
-    if (!isHost || !room || room.status !== "playing") return;
+    if (!room || room.status !== "playing") return;
     const players = Object.values(room.players || {});
     if (players.length === 0) return;
-    const allAnswered = players.every(p => (p.lastAnsweredIndex ?? -1) >= room.currentQuestionIndex);
-    if (allAnswered) {
-      advanceRoomQuestion({ code: roomCode, expectedIndex: room.currentQuestionIndex, totalQuestions: room.questions.length })
-        .catch(err => console.error("Advance (all-answered) failed:", err));
+    const idx = room.currentQuestionIndex;
+    const allAnswered = players.every(p => (p.lastAnsweredIndex ?? -1) >= idx);
+    if (allAnswered && advanceTriedRef.current !== idx) {
+      advanceTriedRef.current = idx;
+      advanceRoomQuestion({ code: roomCode, expectedIndex: idx, totalQuestions: room.questions.length })
+        .catch(err => { advanceTriedRef.current = -1; console.error("Advance (all-answered) failed:", err); });
     }
-  }, [room, isHost, roomCode]);
+  }, [room, roomCode]);
 
-  // Host-only: fallback advancement when the timer runs out, even if not
-  // everyone has answered yet.
+  // Timer-expiry fallback, on EVERY device (not just the host's). A backgrounded
+  // or throttled phone used to freeze the whole room here. Non-hosts wait an
+  // extra 1.5s so the host normally wins; if the host is stalled, someone
+  // else moves the game on. The transaction makes duplicate attempts harmless.
   useEffect(() => {
-    if (!isHost || !room || room.status !== "playing" || !room.questionStartedAt) return;
+    const startMs = roomStartMs(room);
+    if (!room || room.status !== "playing" || !startMs) return;
     if (advanceTimeoutRef.current) clearTimeout(advanceTimeoutRef.current);
-    const msRemaining = ROOM_TIMER_SECONDS * 1000 - (Date.now() - room.questionStartedAt);
+    const idx = room.currentQuestionIndex;
+    const total = room.questions.length;
+    const msRemaining = ROOM_TIMER_SECONDS * 1000 - (Date.now() - startMs);
     advanceTimeoutRef.current = setTimeout(() => {
-      advanceRoomQuestion({ code: roomCode, expectedIndex: room.currentQuestionIndex, totalQuestions: room.questions.length })
+      advanceRoomQuestion({ code: roomCode, expectedIndex: idx, totalQuestions: total })
         .catch(err => console.error("Advance (timeout) failed:", err));
-    }, Math.max(0, msRemaining));
+    }, Math.max(0, msRemaining) + (isHost ? 0 : 1500));
     return () => clearTimeout(advanceTimeoutRef.current);
   }, [room?.currentQuestionIndex, room?.questionStartedAt, isHost, roomCode]);
 
@@ -890,6 +945,7 @@ function RoomQuizScreen({ roomCode, playerId, onFinish, onLeave }) {
   const players = Object.entries(room.players || {});
   const answeredIds = players.filter(([id,p]) => (p.lastAnsweredIndex ?? -1) >= room.currentQuestionIndex).map(([id]) => id);
   const totalQ = room.questions.length;
+  const pendingCount = players.length - answeredIds.length;
 
   return (
     <div className="qs-root">
@@ -948,7 +1004,7 @@ function RoomQuizScreen({ roomCode, playerId, onFinish, onLeave }) {
           else if (chosen !== null) state = "dim";
           return (
             <RippleBtn key={idx} className={`qs-opt qs-opt-${state}`} style={{ "--cc": catMeta.color }}
-              onClick={() => submitAnswer(idx, false)} disabled={isElim || chosen !== null}>
+              onClick={() => submitAnswer(idx, false)} disabled={isElim || chosen !== null || secondsLeft <= 0}>
               <span className={`qs-opt-label qs-opt-label-${state}`}>{labels[idx]}</span>
               <span className="qs-opt-text" style={isElim ? { textDecoration:"line-through", color:"#475569" } : {}}>{opt}</span>
               {isCorrect && <span className="qs-opt-check">✓</span>}
@@ -960,7 +1016,7 @@ function RoomQuizScreen({ roomCode, playerId, onFinish, onLeave }) {
 
       {hasAnsweredCurrent &&
         <div className="room-waiting-block">
-          <div className="room-waiting-text">Waiting for other players to answer…</div>
+          <div className="room-waiting-text">{pendingCount > 0 ? `Waiting for ${pendingCount} more player${pendingCount === 1 ? "" : "s"} to answer…` : "Everyone's in. Next question…"}</div>
           <div className="room-waiting-avatars">
             {players.map(([id, p]) => (
               <div key={id} className={`room-waiting-avatar ${answeredIds.includes(id) ? "room-waiting-avatar-done" : ""}`}>
@@ -2711,8 +2767,8 @@ body::before{content:'';position:fixed;inset:0;background:radial-gradient(60% 40
 .pm-card-sub{font-size:13px;color:#9AA5C4}
 
 /* room leaderboard */
-.lb-trophy{font-size:48px;margin-bottom:10px}
-.lb-title{font-size:44px;letter-spacing:.03em;color:#C8FF4D;margin-bottom:4px}
+.lb-trophy{font-size:48px;line-height:1.3;margin-bottom:16px;text-align:center}
+.lb-title{font-size:44px;line-height:1.1;letter-spacing:.03em;color:#C8FF4D;margin-bottom:8px;text-align:center}
 .lb-room-code{font-size:12px;letter-spacing:.3em;text-transform:uppercase;color:#9AA5C4;margin-bottom:28px}
 .lb-list{gap:12px;margin-bottom:28px}
 .lb-row{gap:12px;background:rgba(16,26,51,0.78);border:1px solid rgba(43,55,88,0.8);border-radius:20px;padding:14px 18px;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
