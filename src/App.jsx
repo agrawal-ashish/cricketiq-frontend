@@ -32,7 +32,10 @@ const db = getFirestore(firebaseApp);
 // Room state lives in Firestore, one document per room at rooms/{code}.
 // MAX_ROOM_PLAYERS includes the host — a 5-player room is the host + 4 joiners.
 const MAX_ROOM_PLAYERS = 5;
-const ROOM_QUESTION_COUNT = 25;
+const ROOM_QUESTION_COUNT = 25;      // fallback for rooms created before the picker existed
+const ROOM_DEFAULT_QUESTIONS = 10;
+const ROOM_MIN_QUESTIONS = 1;
+const ROOM_MAX_QUESTIONS = 50;
 
 function generateRoomCode() {
   return String(Math.floor(100000 + Math.random() * 900000)); // 6 digits, always
@@ -56,7 +59,7 @@ function getOrCreateLocalPlayerId() {
 
 // Creates a new room, retrying on the astronomically rare chance of a code
 // collision. Returns the created room's code.
-async function createRoom({ playerId, playerName }) {
+async function createRoom({ playerId, playerName, questionCount = ROOM_DEFAULT_QUESTIONS }) {
   for (let attempt = 0; attempt < 5; attempt++) {
     const code = generateRoomCode();
     const roomRef = doc(db, "rooms", code);
@@ -68,6 +71,7 @@ async function createRoom({ playerId, playerName }) {
       status: "waiting",
       createdAt: serverTimestamp(),
       questionIds: [],
+      questionCount,
       currentQuestionIndex: 0,
       players: {
         [playerId]: { name: playerName, isHost: true, score: 0, joinedAt: serverTimestamp() },
@@ -105,26 +109,33 @@ function leaveRoom({ code, playerId }) {
   // Failure here (e.g., room already deleted) is fine to ignore — leaving is best-effort.
 }
 
+// Lets a player flag themselves as ready in the lobby. Purely a status the
+// whole room can see — the host can still start with 2+ players.
+function setPlayerReady({ code, playerId, ready }) {
+  return updateDoc(doc(db, "rooms", code), { [`players.${playerId}.ready`]: !!ready });
+}
+
 const ROOM_TIMER_SECONDS = 20; // matches solo mode's per-question timer
 
 // Fetches the shared question set (once, from the host's device) and writes
-// it into the room so every player reads the exact same 25 questions in the
+// it into the room so every player reads the exact same set of questions in the
 // exact same order — clients never fetch their own independent set.
 async function startRoomGame({ code }) {
-  const res = await fetch(`${API_BASE_URL}/api/questions/session`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ count: ROOM_QUESTION_COUNT }),
-  });
-  if (!res.ok) throw new Error("Couldn't load questions for the room.");
-  const data = await res.json();
-  const questions = (data.questions || []).slice(0, ROOM_QUESTION_COUNT);
-  if (questions.length === 0) throw new Error("Couldn't load questions for the room.");
-
   const roomRef = doc(db, "rooms", code);
   const snap = await getDoc(roomRef);
   if (!snap.exists()) throw new Error("This room no longer exists.");
   const room = snap.data();
+  const count = Math.min(Math.max(parseInt(room.questionCount, 10) || ROOM_QUESTION_COUNT, 1), ROOM_MAX_QUESTIONS);
+
+  const res = await fetch(`${API_BASE_URL}/api/questions/session`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ count }),
+  });
+  if (!res.ok) throw new Error("Couldn't load questions for the room.");
+  const data = await res.json();
+  const questions = (data.questions || []).slice(0, count);
+  if (questions.length === 0) throw new Error("Couldn't load questions for the room.");
 
   const resetFields = {
     status: "playing",
@@ -295,26 +306,33 @@ function CircularTimer({ total=20, onExpire }) {
   }, [total]);
   const pct = t / total;
   const r = 24, circ = 2 * Math.PI * r;
-  const color = t > 10 ? "#34d399" : t > 5 ? "#fbbf24" : "#ef4444";
+  const color = t > 10 ? "#4ADE80" : t > 5 ? "#FBBF24" : "#F87171";
   return (
     <div style={{ position:"relative", width:64, height:64, flexShrink:0 }}>
       <svg width="64" height="64" style={{ transform:"rotate(-90deg)" }}>
-        <circle cx="32" cy="32" r={r} fill="none" stroke="#1e293b" strokeWidth="4" />
+        <circle cx="32" cy="32" r={r} fill="none" stroke="rgba(43,55,88,0.8)" strokeWidth="4" />
         <circle cx="32" cy="32" r={r} fill="none" stroke={color} strokeWidth="4"
           strokeDasharray={circ} strokeDashoffset={circ * (1 - pct)}
           style={{ transition:"stroke-dashoffset 0.9s linear, stroke 0.5s" }} />
       </svg>
       <span style={{ position:"absolute", inset:0, display:"flex", alignItems:"center", justifyContent:"center",
-        fontFamily:"'Bebas Neue', sans-serif", fontSize:22, color, lineHeight:1 }}>{t}</span>
+        fontFamily:"var(--f-disp)", fontSize:22, color, lineHeight:1 }}>{t}</span>
     </div>
   );
+}
+
+// ── LOGO ─────────────────────────────────────────────────────────────────────
+// One mark, used everywhere (nav, splash, share card, favicon, app icons).
+const LOGO_MARK_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="50" fill="#C8FF4D"/><g transform="rotate(40 50 50)"><rect x="39" y="14" width="22" height="48" rx="6" fill="#E8913F"/><rect x="39" y="14" width="9" height="48" rx="4" fill="#F5B06A" opacity=".55"/><rect x="46" y="60" width="8" height="24" rx="3.5" fill="#0B1020"/><rect x="46" y="68" width="8" height="2.4" fill="#C8FF4D" opacity=".7"/><rect x="46" y="74" width="8" height="2.4" fill="#C8FF4D" opacity=".7"/></g><circle cx="73" cy="74" r="9.5" fill="#E5383B"/><path d="M66.6 70.5c4 1.6 8.8 1.6 12.8 0M66.6 77.5c4-1.6 8.8-1.6 12.8 0" stroke="#fff" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>';
+function LogoMark({ size = 34, className = "" }) {
+  return <img className={className} src={"data:image/svg+xml;utf8," + encodeURIComponent(LOGO_MARK_SVG)} width={size} height={size} alt="" draggable="false" />;
 }
 
 // ── SCORE POP ─────────────────────────────────────────────────────────────────
 function ScorePop({ value, visible }) {
   return visible ? (
-    <div style={{ position:"absolute", top:"-20px", right:"10px", fontFamily:"'Bebas Neue', sans-serif",
-      fontSize:22, color:"#34d399", animation:"scorePop 0.8s forwards", pointerEvents:"none", zIndex:60 }}>
+    <div style={{ position:"absolute", top:"-20px", right:"10px", fontFamily:"var(--f-disp)",
+      fontSize:22, color:"#C8FF4D", animation:"scorePop 0.8s forwards", pointerEvents:"none", zIndex:60 }}>
       +{value}
     </div>
   ) : null;
@@ -353,12 +371,13 @@ function PlayModeModal({ onPlayOffline, onPlayRoom, onClose }) {
 // ═══════════════════════════════════════════════════════════════════════════════
 // ROOM SCREEN — create/join, then the live lobby while players gather
 // ═══════════════════════════════════════════════════════════════════════════════
-function RoomScreen({ user, onExit, onGameStart, onRequestStart }) {
+function RoomScreen({ user, onExit, onSolo, onSignOut, onGameStart, onRequestStart }) {
   const [phase, setPhase] = useState("create-join"); // create-join | lobby
-  const [tab, setTab] = useState("create"); // create | join
   const [joinCode, setJoinCode] = useState("");
+  const [qPick, setQPick] = useState("10");   // "10" | "15" | "custom"
+  const [customQ, setCustomQ] = useState("");
   const [nameInput, setNameInput] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(null); // null | "create" | "join"
   const [error, setError] = useState(null);
   const [room, setRoom] = useState(null); // live room doc, once created/joined
   const [roomCode, setRoomCode] = useState(null);
@@ -424,22 +443,30 @@ function RoomScreen({ user, onExit, onGameStart, onRequestStart }) {
 
   const handleCreate = async () => {
     if (needsName) { setError("Enter a name first."); return; }
-    setBusy(true); setError(null);
+    let questionCount = parseInt(qPick, 10);
+    if (qPick === "custom") {
+      questionCount = parseInt(customQ, 10);
+      if (!Number.isInteger(questionCount) || questionCount < ROOM_MIN_QUESTIONS || questionCount > ROOM_MAX_QUESTIONS) {
+        setError(`Pick between ${ROOM_MIN_QUESTIONS} and ${ROOM_MAX_QUESTIONS} questions.`);
+        return;
+      }
+    }
+    setBusy("create"); setError(null);
     try {
-      const code = await createRoom({ playerId, playerName });
+      const code = await createRoom({ playerId, playerName, questionCount });
       setRoomCode(code);
       setPhase("lobby");
     } catch (err) {
       setError(err.message || "Couldn't create a room right now.");
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   };
 
   const handleJoin = async () => {
     if (needsName) { setError("Enter a name first."); return; }
     if (joinCode.trim().length !== 6) { setError("Room codes are 6 digits."); return; }
-    setBusy(true); setError(null);
+    setBusy("join"); setError(null);
     try {
       await joinRoom({ code: joinCode.trim(), playerId, playerName });
       setRoomCode(joinCode.trim());
@@ -447,7 +474,7 @@ function RoomScreen({ user, onExit, onGameStart, onRequestStart }) {
     } catch (err) {
       setError(err.message || "Couldn't join that room.");
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   };
 
@@ -493,98 +520,189 @@ function RoomScreen({ user, onExit, onGameStart, onRequestStart }) {
     const getMillis = (p) => (p.joinedAt && typeof p.joinedAt.toMillis === "function") ? p.joinedAt.toMillis() : 0;
     const players = Object.entries(room.players || {}).sort((a, b) => getMillis(a[1]) - getMillis(b[1]));
     const isHost = room.hostId === playerId;
-    const emptySlots = Math.max(0, MAX_ROOM_PLAYERS - players.length);
+    const me = (room.players || {})[playerId];
+    const imReady = !!(me && me.ready);
+    const qCount = room.questionCount || ROOM_QUESTION_COUNT;
+    const canStart = players.length >= 2;
 
     return (
-      <div className="room-root">
-        <button className="room-back" onClick={handleLeave}>← Leave room</button>
-        <div className="room-code-label">ROOM CODE</div>
-        <div className="room-code">{roomCode.slice(0,3)} {roomCode.slice(3)}</div>
+      <div className="hn-root">
+        <div className="hn-floodlight" />
+        <TopNav active="rooms" onHub={handleLeave} onRooms={() => {}} user={user} onSignOut={onSignOut} />
 
-        <div className="room-share-row">
-          <RippleBtn className="room-share-btn" onClick={handleCopyCode}>
-            <span className="room-share-icon">{copied ? "✓" : "📋"}</span>
-            {copied ? "COPIED" : "COPY CODE"}
-          </RippleBtn>
-          <RippleBtn className="room-share-btn room-share-primary" onClick={handleShareRoom}>
-            <span className="room-share-icon">📤</span>
-            SHARE ROOM
-          </RippleBtn>
-        </div>
+        <main className="lob-main">
+          <p className="lob-label">Room code</p>
+          <button className="lob-code-box" onClick={handleCopyCode} aria-label="Copy room code">
+            {roomCode}
+            <span className="lob-copy-ic">{copied ? "✓" : "⧉"}</span>
+          </button>
 
-        <div className="room-players-label">PLAYERS · {players.length} OF {MAX_ROOM_PLAYERS}</div>
-        <div className="room-players-list">
-          {players.map(([id, p]) => (
-            <div key={id} className="room-player-row">
-              <div className="room-player-avatar">{(p.name || "?")[0].toUpperCase()}</div>
-              <div className="room-player-name">{p.name}</div>
-              {p.isHost && <div className="room-player-host">HOST</div>}
-            </div>
-          ))}
-          {[...Array(emptySlots)].map((_, i) => (
-            <div key={`empty-${i}`} className="room-player-row room-player-empty">Waiting for players…</div>
-          ))}
-        </div>
+          <button className="lob-share" onClick={handleShareRoom}>↗ SHARE ROOM</button>
 
-        {isHost ? (
-          <RippleBtn className="room-start-btn" onClick={() => onRequestStart?.(roomCode)} disabled={players.length < 2}>
-            {players.length < 2 ? "NEED AT LEAST 2 PLAYERS" : "START GAME"}
-          </RippleBtn>
-        ) : (
-          <div className="room-waiting-host">Waiting for host to start…</div>
-        )}
+          <div className="lob-list">
+            {players.map(([id, p]) => (
+              <div key={id} className="lob-row">
+                <div className="lob-left">
+                  <div className="lob-avatar">{(p.name || "?").charAt(0).toUpperCase()}</div>
+                  <div>
+                    <p className="lob-name">{p.name}</p>
+                    <p className="lob-role">{p.isHost ? "Host" : "Player"}{id === playerId ? " · You" : ""}</p>
+                  </div>
+                </div>
+                <span className={`lob-chip ${p.ready ? "lob-chip-ready" : ""}`}>
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6 9 17l-5-5" /></svg>
+                  {p.ready ? "Ready" : "In lobby"}
+                </span>
+              </div>
+            ))}
+          </div>
 
-        {error && <p className="room-error">{error}</p>}
+          <p className="lob-meta">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" /></svg>
+            {players.length} of {MAX_ROOM_PLAYERS} players · {qCount} questions · {ROOM_TIMER_SECONDS}s each
+          </p>
+
+          <div className="lob-cta">
+            <button
+              className={`lob-ready ${imReady ? "lob-ready-on" : ""}`}
+              onClick={() => setPlayerReady({ code: roomCode, playerId, ready: !imReady }).catch(() => setError("Couldn't update your status. Try again."))}
+            >
+              {imReady ? "READY" : "MARK READY"}
+            </button>
+            {isHost ? (
+              <>
+                <RippleBtn className="lob-start" onClick={() => onRequestStart?.(roomCode)} disabled={!canStart}>
+                  START MATCH
+                </RippleBtn>
+                {!canStart && <p className="lob-hint">Waiting for at least one more player to join.</p>}
+              </>
+            ) : (
+              <div className="lob-waiting">Waiting for the host to start…</div>
+            )}
+            <button className="lob-leave" onClick={handleLeave}>← Leave room</button>
+            {error && <p className="lob-error" role="alert">{error}</p>}
+          </div>
+        </main>
       </div>
     );
   }
 
+  const customN = parseInt(customQ, 10);
+  const customValid = Number.isInteger(customN) && customN >= ROOM_MIN_QUESTIONS && customN <= ROOM_MAX_QUESTIONS;
+  const customBad = qPick === "custom" && customQ !== "" && !customValid;
+  const createBlocked = qPick === "custom" && !customValid;
+
   return (
-    <div className="room-root">
-      <button className="room-back" onClick={onExit}>← Back</button>
-      <div className="room-title">MULTIPLAYER ROOM</div>
-      <div className="room-subtitle">Up to {MAX_ROOM_PLAYERS} players per room</div>
+    <div className="hn-root">
+      <div className="hn-floodlight" />
+      <TopNav active="rooms" onHub={onExit} onRooms={() => {}} user={user} onSignOut={onSignOut} />
 
-      <div className="room-tabs">
-        <button className={`room-tab ${tab === "create" ? "room-tab-active" : ""}`} onClick={() => { setTab("create"); setError(null); }}>CREATE</button>
-        <button className={`room-tab ${tab === "join" ? "room-tab-active" : ""}`} onClick={() => { setTab("join"); setError(null); }}>JOIN</button>
-      </div>
+      <main className="rm-main">
+        <h1 className="rm-h1">ROOMS</h1>
+        <p className="rm-lede">Same questions, same clock, one winner. Up to {MAX_ROOM_PLAYERS} players per room.</p>
 
-      {!user &&
-        <input
-          className="room-name-input"
-          placeholder="Enter your name"
-          value={nameInput}
-          onChange={e => setNameInput(e.target.value)}
-          maxLength={20}
-        />
-      }
-
-      {tab === "create" ? (
-        <>
-          <p className="room-desc">Tap create, get a 6-digit code, then send it to friends. Anyone with the code can join — you start the match once everyone's in.</p>
-          <RippleBtn className="room-primary-btn" onClick={handleCreate} disabled={busy}>
-            {busy ? "Creating…" : "CREATE ROOM"}
-          </RippleBtn>
-        </>
-      ) : (
-        <>
-          <p className="room-desc">Enter the 6-digit code your friend shared with you.</p>
+        {!user &&
           <input
-            className="room-code-input"
-            placeholder="000000"
-            value={joinCode}
-            onChange={e => setJoinCode(e.target.value.replace(/\D/g, "").slice(0,6))}
-            inputMode="numeric"
-            maxLength={6}
+            className="rm-name"
+            placeholder="Your name"
+            aria-label="Your name"
+            value={nameInput}
+            onChange={e => setNameInput(e.target.value)}
+            maxLength={20}
           />
-          <RippleBtn className="room-primary-btn" onClick={handleJoin} disabled={busy}>
-            {busy ? "Joining…" : "JOIN ROOM"}
-          </RippleBtn>
-        </>
-      )}
+        }
 
-      {error && <p className="room-error">{error}</p>}
+        <div className="rm-grid">
+          <section className="rm-card">
+            <span className="rm-card-icon rm-icon-lime">⚔</span>
+            <h2 className="rm-card-title">Create a room</h2>
+            <p className="rm-card-body">You get a 6-digit code to share. Highest score wins.</p>
+
+            <div className="rm-q">
+              <p className="rm-q-label">Questions per match</p>
+              <div className="rm-q-row">
+                {["10", "15"].map((n) => (
+                  <button
+                    key={n}
+                    aria-pressed={qPick === n}
+                    className={`rm-q-chip ${qPick === n ? "rm-q-on" : ""}`}
+                    onClick={() => { setQPick(n); setError(null); }}
+                  >{n}</button>
+                ))}
+                <button
+                  aria-pressed={qPick === "custom"}
+                  className={`rm-q-chip ${qPick === "custom" ? "rm-q-on" : ""}`}
+                  onClick={() => { setQPick("custom"); setError(null); }}
+                >Custom</button>
+              </div>
+              {qPick === "custom" && (
+                <div className="rm-q-custom-wrap">
+                  <label htmlFor="rm-custom-q" className="rm-q-custom-label">Enter question count</label>
+                  <input
+                    id="rm-custom-q"
+                    className="rm-q-input"
+                    placeholder="e.g. 12"
+                    inputMode="numeric"
+                    maxLength={2}
+                    autoFocus
+                    value={customQ}
+                    aria-invalid={customBad}
+                    onChange={e => { setCustomQ(e.target.value.replace(/\D/g, "").slice(0, 2)); setError(null); }}
+                    onKeyDown={e => { if (e.key === "Enter" && !createBlocked) handleCreate(); }}
+                  />
+                  <p className={`rm-q-help ${customBad ? "rm-q-help-bad" : ""}`}>
+                    Choose a whole number from {ROOM_MIN_QUESTIONS} to {ROOM_MAX_QUESTIONS}.
+                  </p>
+                </div>
+              )}
+            </div>
+
+            <RippleBtn className="rm-btn-primary" onClick={handleCreate} disabled={!!busy || createBlocked}>
+              {busy === "create" ? "CREATING…" : "CREATE ROOM"}
+            </RippleBtn>
+          </section>
+
+          <section className="rm-card">
+            <span className="rm-card-icon rm-icon-sky">⇥</span>
+            <h2 className="rm-card-title">Join a room</h2>
+            <p className="rm-card-body">Got a code from a friend? Drop it in.</p>
+            <input
+              className="rm-code"
+              placeholder="000000"
+              aria-label="Room code"
+              value={joinCode}
+              onChange={e => setJoinCode(e.target.value.replace(/\D/g, "").slice(0,6))}
+              onKeyDown={e => { if (e.key === "Enter") handleJoin(); }}
+              inputMode="numeric"
+              maxLength={6}
+            />
+            <RippleBtn className="rm-btn-outline" onClick={handleJoin} disabled={!!busy}>
+              {busy === "join" ? "JOINING…" : "JOIN ROOM"}
+            </RippleBtn>
+          </section>
+        </div>
+
+        {error && <p className="rm-error" role="alert">{error}</p>}
+
+        <section className="rm-how">
+          <h3 className="rm-how-title">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" /></svg>
+            How a room works
+          </h3>
+          <ol className="rm-steps">
+            {[
+              "Create a room and pick how many questions the match runs for.",
+              "Share the 6-digit code. Anyone with it lands in your lobby.",
+              "When everyone is ready, the host starts and the same questions go out to all players.",
+              "Highest score at the end tops the leaderboard.",
+            ].map((t, i) => (
+              <li key={i}><span className="rm-step-num">{i + 1}</span>{t}</li>
+            ))}
+          </ol>
+        </section>
+
+        <p className="rm-solo-wrap"><button className="rm-solo" onClick={onSolo}>Prefer to bat alone? Play a solo innings →</button></p>
+      </main>
     </div>
   );
 }
@@ -804,13 +922,13 @@ function RoomQuizScreen({ roomCode, playerId, onFinish, onLeave }) {
           </div>
           <div style={{ position:"relative", width:64, height:64, flexShrink:0 }}>
             <svg width="64" height="64" style={{ transform:"rotate(-90deg)" }}>
-              <circle cx="32" cy="32" r="24" fill="none" stroke="#1e293b" strokeWidth="4" />
-              <circle cx="32" cy="32" r="24" fill="none" stroke={secondsLeft > 10 ? "#34d399" : secondsLeft > 5 ? "#fbbf24" : "#ef4444"} strokeWidth="4"
+              <circle cx="32" cy="32" r="24" fill="none" stroke="rgba(43,55,88,0.8)" strokeWidth="4" />
+              <circle cx="32" cy="32" r="24" fill="none" stroke={secondsLeft > 10 ? "#4ADE80" : secondsLeft > 5 ? "#FBBF24" : "#F87171"} strokeWidth="4"
                 strokeDasharray={2*Math.PI*24} strokeDashoffset={2*Math.PI*24*(1-secondsLeft/ROOM_TIMER_SECONDS)}
                 style={{ transition:"stroke-dashoffset 0.9s linear, stroke 0.5s" }} />
             </svg>
             <span style={{ position:"absolute", inset:0, display:"flex", alignItems:"center", justifyContent:"center",
-              fontFamily:"'Bebas Neue', sans-serif", fontSize:22, color: secondsLeft > 10 ? "#34d399" : secondsLeft > 5 ? "#fbbf24" : "#ef4444", lineHeight:1 }}>{secondsLeft}</span>
+              fontFamily:"var(--f-disp)", fontSize:22, color: secondsLeft > 10 ? "#4ADE80" : secondsLeft > 5 ? "#FBBF24" : "#F87171", lineHeight:1 }}>{secondsLeft}</span>
           </div>
         </div>
         <div className="qs-qnum" style={{ color: catMeta.color }}>QUESTION {room.currentQuestionIndex + 1}</div>
@@ -883,13 +1001,13 @@ function RoomLeaderboardScreen({ roomCode, playerId, onBackHome }) {
       <div className="lb-list">
         {ranked.map((p, i) => (
           <div key={p.id} className={`lb-row ${i === 0 ? "lb-row-first" : ""}`}>
-            <div className="lb-rank" style={{ color: i === 0 ? "#f59e0b" : "#94a3b8" }}>{i + 1}</div>
-            <div className="lb-avatar" style={{ background: i === 0 ? "#f59e0b" : "#b5d99c", color: i===0 ? "#412402" : "#0f172a" }}>
+            <div className="lb-rank" style={{ color: i === 0 ? "#C8FF4D" : "#9AA5C4" }}>{i + 1}</div>
+            <div className="lb-avatar" style={i === 0 ? { background:"#C8FF4D", color:"#0B1020" } : undefined}>
               {(p.name || "?")[0].toUpperCase()}
             </div>
             <div className="lb-name">{p.name}</div>
-            {p.isHost && <div className="room-player-host">HOST</div>}
-            <div className="lb-score" style={{ color: i === 0 ? "#f59e0b" : "#e2e8f0" }}>{p.score || 0}</div>
+            {p.isHost && <div className="lb-host">Host</div>}
+            <div className="lb-score" style={{ color: i === 0 ? "#C8FF4D" : "#F5F7FF" }}>{p.score || 0}</div>
           </div>
         ))}
       </div>
@@ -899,10 +1017,17 @@ function RoomLeaderboardScreen({ roomCode, playerId, onBackHome }) {
   );
 }
 
-function HomeScreen({ onStart, stats, totalQuestions, user, onSignOut, showSignInLink }) {
-  const [entered, setEntered] = useState(false);
-  useEffect(() => { setTimeout(() => setEntered(true), 80); }, []);
+const NAV_ITEMS = [
+  { id: "hub", label: "Hub" },
+  { id: "rooms", label: "Rooms" },
+  { id: "live", label: "Live", soon: true },
+  { id: "news", label: "News", soon: true },
+  { id: "podcasts", label: "Podcasts", soon: true },
+  { id: "ranks", label: "Ranks", soon: true },
+  { id: "you", label: "You", soon: true },
+];
 
+function TopNav({ active, onHub, onRooms, user, onSignOut }) {
   const [signInStatus, setSignInStatus] = useState("idle"); // idle | working | error
   const handleSignIn = async () => {
     setSignInStatus("working");
@@ -913,6 +1038,11 @@ function HomeScreen({ onStart, stats, totalQuestions, user, onSignOut, showSignI
       setSignInStatus("error");
     }
   };
+  useEffect(() => {
+    if (signInStatus !== "error") return;
+    const t = setTimeout(() => setSignInStatus("idle"), 4000);
+    return () => clearTimeout(t);
+  }, [signInStatus]);
 
   // Tapping the user chip opens a small confirm menu instead of signing out
   // immediately — signing out is a deliberate second action from there.
@@ -933,108 +1063,207 @@ function HomeScreen({ onStart, stats, totalQuestions, user, onSignOut, showSignI
     };
   }, [showLogoutMenu]);
 
+  // Hub and Rooms are live. The rest show a "coming soon" note until they
+  // have real data behind them.
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [soonLabel, setSoonLabel] = useState(null);
+  const soonTimer = useRef(null);
+  const flashSoon = (label) => {
+    setSoonLabel(label);
+    clearTimeout(soonTimer.current);
+    soonTimer.current = setTimeout(() => setSoonLabel(null), 2600);
+  };
+  useEffect(() => () => clearTimeout(soonTimer.current), []);
+  const goNav = (item) => {
+    setMenuOpen(false);
+    if (item.id === "hub") return onHub();
+    if (item.id === "rooms") return onRooms();
+    if (item.soon) return flashSoon(item.label);
+  };
+
   return (
-    <div className="hs-root">
-      {/* Stadium lights */}
-      <div className="hs-light hs-light-1" />
-      <div className="hs-light hs-light-2" />
-      <div className="hs-light hs-light-3" />
-      {/* Ground rings */}
-      <div className="hs-ring hs-ring-1" />
-      <div className="hs-ring hs-ring-2" />
-      <div className="hs-ring hs-ring-3" />
-
-      {user &&
-        <div className="hs-user-wrap" ref={userMenuRef}>
-          <button className="hs-user-chip" onClick={() => setShowLogoutMenu(v => !v)} title="Account">
-            {user.photoURL
-              ? <img src={user.photoURL} alt="" className="hs-user-avatar" referrerPolicy="no-referrer" />
-              : <span className="hs-user-avatar hs-user-avatar-fallback">{(user.displayName || "?")[0]}</span>
-            }
-            <span className="hs-user-name">{user.displayName || user.email}</span>
+    <>
+      <header className="hn-bar">
+        <div className="hn-bar-inner">
+          <button className="hn-brand" onClick={onHub} aria-label="CricketIQ home">
+            <LogoMark className="hn-brand-ball" size={34} />
+            <span className="hn-brand-word">CRICKET<span>IQ</span></span>
           </button>
-          {showLogoutMenu &&
-            <div className="hs-user-menu">
-              <button className="hs-user-menu-item" onClick={() => { setShowLogoutMenu(false); onSignOut(); }}>
-                Log out
+
+          <nav className="hn-nav" aria-label="Primary">
+            {NAV_ITEMS.map((item) => (
+              <button
+                key={item.id}
+                className={`hn-nav-item ${item.id === active ? "hn-nav-active" : ""}`}
+                onClick={() => goNav(item)}
+              >
+                {item.label}
+                {item.soon && <span className="hn-soon-chip">Coming soon</span>}
               </button>
-            </div>
-          }
-        </div>
-      }
+            ))}
+          </nav>
 
-      <div className={`hs-content ${entered ? "hs-in" : ""}`}>
-        {/* Logo */}
-        <div className="hs-logo-block">
-          <div className="hs-ball-wrap">
-            <div className="hs-ball">🏏</div>
-            <div className="hs-ball-glow" />
+          <div className="hn-right">
+            {!user && (
+              <button className="hn-login-pill" onClick={handleSignIn} disabled={signInStatus === "working"}>
+                {signInStatus === "working" ? "Signing in…" : "Log in"}
+              </button>
+            )}
+            {user ? (
+              <div className="hs-user-wrap" ref={userMenuRef}>
+                <button className="hs-user-chip" onClick={() => setShowLogoutMenu(v => !v)} title="Account">
+                  {user.photoURL
+                    ? <img src={user.photoURL} alt="" className="hs-user-avatar" referrerPolicy="no-referrer" />
+                    : <span className="hs-user-avatar hs-user-avatar-fallback">{(user.displayName || "?")[0]}</span>
+                  }
+                  <span className="hs-user-name">{user.displayName || user.email}</span>
+                </button>
+                {showLogoutMenu &&
+                  <div className="hs-user-menu">
+                    <button className="hs-user-menu-item" onClick={() => { setShowLogoutMenu(false); onSignOut(); }}>
+                      Log out
+                    </button>
+                  </div>
+                }
+              </div>
+            ) : null}
+            <button className="hn-burger" aria-label="Toggle menu" onClick={() => setMenuOpen(o => !o)}>
+              {menuOpen ? "✕" : "☰"}
+            </button>
           </div>
-          <h1 className="hs-title">CRICKET<span>IQ</span></h1>
-          <p className="hs-tagline">◆ THE ULTIMATE CRICKET CHALLENGE ◆</p>
         </div>
 
-        {/* Stats */}
-        <div className="hs-stats">
+        {menuOpen && (
+          <nav className="hn-drawer" aria-label="Menu">
+            {NAV_ITEMS.map((item) => (
+              <button
+                key={item.id}
+                className={`hn-drawer-item ${item.id === active ? "hn-drawer-active" : ""}`}
+                onClick={() => goNav(item)}
+              >
+                {item.label}
+                {item.soon && <em>coming soon</em>}
+              </button>
+            ))}
+          </nav>
+        )}
+      </header>
+
+      {signInStatus === "error" && (
+        <div className="hn-toast" role="alert">Couldn't sign in. Check that popups aren't blocked, then try again.</div>
+      )}
+      {soonLabel && (
+        <div className="hn-toast" role="status">{soonLabel} is coming soon.</div>
+      )}
+    </>
+  );
+}
+
+function HomeScreen({ onStart, onRooms, stats, totalQuestions, user, onSignOut, showSignInLink }) {
+  const [entered, setEntered] = useState(false);
+  useEffect(() => { setTimeout(() => setEntered(true), 80); }, []);
+
+  const [signInStatus, setSignInStatus] = useState("idle"); // idle | working | error
+  const handleSignIn = async () => {
+    setSignInStatus("working");
+    try {
+      await signInWithPopup(auth, googleProvider);
+    } catch (err) {
+      console.error("Google sign-in failed:", err);
+      setSignInStatus("error");
+    }
+  };
+
+  // Soon-tiles flash a short note; the nav bar has its own copy of this.
+  const [soonLabel, setSoonLabel] = useState(null);
+  const soonTimer = useRef(null);
+  const flashSoon = (label) => {
+    setSoonLabel(label);
+    clearTimeout(soonTimer.current);
+    soonTimer.current = setTimeout(() => setSoonLabel(null), 2600);
+  };
+  useEffect(() => () => clearTimeout(soonTimer.current), []);
+
+  const canPlay = user || !showSignInLink;
+  const TILES = [
+    { key: "solo", title: "Solo Innings", body: "3 lives, 2 lifelines, endless questions.", tone: "hn-tone-lime", icon: "▶", onClick: onStart },
+    { key: "h2h", title: "Head to Head", body: "Create a room, share the code, settle it.", tone: "hn-tone-sky", icon: "⚔", onClick: onRooms },
+    { key: "ranks", title: "Club Ranks", body: "Daily, weekly and all-time standings.", tone: "hn-tone-amber", icon: "♛", soon: true },
+    { key: "daily", title: "Daily Challenge", body: "One fresh set every day. Beat the clock.", tone: "hn-tone-green", icon: "◷", soon: true },
+  ];
+
+  return (
+    <div className="hn-root">
+      <div className="hn-floodlight" />
+
+      <TopNav active="hub" onHub={() => {}} onRooms={onRooms} user={user} onSignOut={onSignOut} />
+
+      {soonLabel && (
+        <div className="hn-toast" role="status">{soonLabel} is coming soon.</div>
+      )}
+
+      <main className={`hn-main ${entered ? "hs-in" : ""}`}>
+        <section className="hn-hero">
+          <span className="hn-eyebrow">The ultimate cricket challenge</span>
+          <h1 className="hn-h1">KNOW THE<br /><span>GAME</span> BETTER</h1>
+          <p className="hn-lede">
+            Answer until you run out of lives. Use 50:50 or Skip when you're stuck, and chain right answers for a streak bonus. Play solo, or take on friends in a room.
+          </p>
+
+          {canPlay ? (
+            <div className="hn-cta-row">
+              <RippleBtn className="hn-cta" onClick={onStart}>
+                <span>PLAY NOW</span><span className="hn-cta-arrow">▶</span>
+              </RippleBtn>
+            </div>
+          ) : (
+            <div className="hs-signin-row hn-signin">
+              <p className="hs-signin-prompt">Sign in with Google to keep playing</p>
+              <RippleBtn className="sg-google-btn hs-google-btn hs-google-btn-primary" onClick={handleSignIn} disabled={signInStatus === "working"}>
+                <svg width="18" height="18" viewBox="0 0 18 18" style={{ flexShrink:0 }}>
+                  <path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.72v2.26h2.9c1.7-1.57 2.7-3.88 2.7-6.62z"/>
+                  <path fill="#34A853" d="M9 18c2.43 0 4.47-.8 5.96-2.18l-2.9-2.26c-.8.54-1.83.86-3.06.86-2.35 0-4.34-1.59-5.05-3.72H.96v2.33A9 9 0 0 0 9 18z"/>
+                  <path fill="#FBBC05" d="M3.95 10.7A5.4 5.4 0 0 1 3.67 9c0-.59.1-1.17.28-1.7V4.97H.96A9 9 0 0 0 0 9c0 1.45.35 2.83.96 4.03l2.99-2.33z"/>
+                  <path fill="#EA4335" d="M9 3.58c1.32 0 2.51.46 3.44 1.35l2.58-2.58C13.46.89 11.43 0 9 0A9 9 0 0 0 .96 4.97l2.99 2.33C4.66 5.17 6.65 3.58 9 3.58z"/>
+                </svg>
+                {signInStatus === "working" ? "Signing in…" : "Continue with Google"}
+              </RippleBtn>
+              {signInStatus === "error" &&
+                <p className="hs-signin-error">Couldn't sign in — check that popups aren't blocked, then try again.</p>
+              }
+            </div>
+          )}
+
+        </section>
+
+        {user && <div className="hn-stats">
           {[
-            { val: stats.gamesPlayed, lbl: "MATCHES", icon:"🎮" },
-            { val: stats.bestScore,   lbl: "TOP SCORE", icon:"🏆" },
-            { val: stats.totalCorrect, lbl: "CORRECT", icon:"✅" },
+            { val: stats.gamesPlayed, lbl: "MATCHES" },
+            { val: stats.bestScore, lbl: "TOP SCORE" },
+            { val: stats.totalCorrect, lbl: "CORRECT" },
           ].map((s, i) => (
-            <div key={i} className="hs-stat-card">
-              <div className="hs-stat-icon">{s.icon}</div>
-              <div className="hs-stat-val">{s.val}</div>
-              <div className="hs-stat-lbl">{s.lbl}</div>
+            <div key={i} className="hn-stat">
+              <div className="hn-stat-val">{s.val}</div>
+              <div className="hn-stat-lbl">{s.lbl}</div>
             </div>
           ))}
-        </div>
+        </div>}
 
-        {/* Rules */}
-        <div className="hs-rules">
-          <div className="hs-rules-grid">
-            {[
-              ["🎯","ENDLESS QUESTIONS","Keep answering correctly to keep going!"],
-              ["❤️","3 LIVES","3 wrong answers and the innings ends"],
-              ["🃏","2 LIFELINES","50:50 to eliminate wrong options & Skip"],
-              ["🔥","STREAK BONUS","Chain correct answers for extra points"],
-            ].map(([icon, head, sub], i) => (
-              <div key={i} className="hs-rule-item">
-                <span className="hs-rule-icon">{icon}</span>
-                <div className="hs-rule-text">
-                  <div className="hs-rule-head">{head}</div>
-                  <div className="hs-rule-sub">{sub}</div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* CTA */}
-        {(user || !showSignInLink) ? (
-          <RippleBtn className="hs-cta" onClick={onStart}>
-            <span className="hs-cta-inner">
-              <span>PLAY NOW</span>
-              <span className="hs-cta-arrow">▶</span>
-            </span>
-            <div className="hs-cta-shine" />
-          </RippleBtn>
-        ) : (
-          <div className="hs-signin-row">
-            <p className="hs-signin-prompt">Sign in with Google to keep playing</p>
-            <RippleBtn className="sg-google-btn hs-google-btn hs-google-btn-primary" onClick={handleSignIn} disabled={signInStatus === "working"}>
-              <svg width="18" height="18" viewBox="0 0 18 18" style={{ flexShrink:0 }}>
-                <path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.72v2.26h2.9c1.7-1.57 2.7-3.88 2.7-6.62z"/>
-                <path fill="#34A853" d="M9 18c2.43 0 4.47-.8 5.96-2.18l-2.9-2.26c-.8.54-1.83.86-3.06.86-2.35 0-4.34-1.59-5.05-3.72H.96v2.33A9 9 0 0 0 9 18z"/>
-                <path fill="#FBBC05" d="M3.95 10.7A5.4 5.4 0 0 1 3.67 9c0-.59.1-1.17.28-1.7V4.97H.96A9 9 0 0 0 0 9c0 1.45.35 2.83.96 4.03l2.99-2.33z"/>
-                <path fill="#EA4335" d="M9 3.58c1.32 0 2.51.46 3.44 1.35l2.58-2.58C13.46.89 11.43 0 9 0A9 9 0 0 0 .96 4.97l2.99 2.33C4.66 5.17 6.65 3.58 9 3.58z"/>
-              </svg>
-              {signInStatus === "working" ? "Signing in…" : "Continue with Google"}
-            </RippleBtn>
-            {signInStatus === "error" &&
-              <p className="hs-signin-error">Couldn't sign in — check that popups aren't blocked, then try again.</p>
-            }
-          </div>
-        )}
+        <section className="hn-tiles">
+          {TILES.map((t) => (
+            <button
+              key={t.key}
+              className={`hn-tile ${t.tone} ${t.soon ? "hn-tile-soon" : ""}`}
+              onClick={t.soon ? () => flashSoon(t.title) : t.onClick}
+            >
+              <span className="hn-tile-icon">{t.icon}</span>
+              <span className="hn-tile-arrow">↗</span>
+              <h3 className="hn-tile-title">{t.title}</h3>
+              <p className="hn-tile-body">{t.body}</p>
+              {t.soon && <span className="hn-tile-badge">SOON</span>}
+            </button>
+          ))}
+        </section>
 
         {ADSENSE_ENABLED &&
           <div className="hs-ad-strip">
@@ -1046,8 +1275,10 @@ function HomeScreen({ onStart, stats, totalQuestions, user, onSignOut, showSignI
           <a href="/about.html" target="_blank" rel="noopener noreferrer">About</a>
           <span>·</span>
           <a href="/privacy.html" target="_blank" rel="noopener noreferrer">Privacy</a>
+          <span>·</span>
+          <a href="/cricket-guide.html" target="_blank" rel="noopener noreferrer">Cricket guide</a>
         </div>
-      </div>
+      </main>
     </div>
   );
 }
@@ -1425,6 +1656,8 @@ function SignInGate({ onContinue }) {
 function waitForFonts() {
   if (typeof document === "undefined" || !document.fonts) return Promise.resolve();
   return Promise.all([
+    document.fonts.load("400 100px 'Anton'"),
+    document.fonts.load("400 16px 'Inter'"),
     document.fonts.load("700 100px 'Bebas Neue'"),
     document.fonts.load("700 40px 'Barlow Condensed'"),
   ]).then(() => document.fonts.ready).catch(() => {});
@@ -1432,6 +1665,11 @@ function waitForFonts() {
 
 async function generateShareCardBlob({ score, rank, correct, wrong, maxStreak, userName }) {
   await waitForFonts();
+  const markImg = await new Promise((res) => {
+    const im = new Image();
+    im.onload = () => res(im); im.onerror = () => res(null);
+    im.src = "data:image/svg+xml;utf8," + encodeURIComponent(LOGO_MARK_SVG);
+  });
 
   const W = 1080, H = 1350;
   const canvas = document.createElement("canvas");
@@ -1441,8 +1679,8 @@ async function generateShareCardBlob({ score, rank, correct, wrong, maxStreak, u
 
   // Background
   const bg = ctx.createLinearGradient(0, 0, 0, H);
-  bg.addColorStop(0, "#040810");
-  bg.addColorStop(1, "#0a1420");
+  bg.addColorStop(0, "#080B16");
+  bg.addColorStop(1, "#0D1530");
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, W, H);
 
@@ -1455,13 +1693,13 @@ async function generateShareCardBlob({ score, rank, correct, wrong, maxStreak, u
   const cleanSub = rank.sub.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, "").trim();
 
   const steps = [
-    { type:"text", text:"CRICKETIQ", font:"700 56px 'Bebas Neue'", grad:["#b5d99c","#ffff82"], gap:GAP_LARGE },
+    { type:"logo", gap:GAP_LARGE },
     { type:"text", text:rank.icon, font:"120px sans-serif", fill:"#ffffff", gap:GAP_SMALL },
-    { type:"text", text:rank.title, font:"700 50px 'Bebas Neue'", fill:rank.color, gap:GAP_TIGHT },
+    { type:"text", text:rank.title, font:"400 50px 'Anton'", fill:rank.color, gap:GAP_TIGHT },
     { type:"text", text:cleanSub, font:"400 28px 'Barlow Condensed', sans-serif", fill:"#94a3b8", gap:GAP_LARGE },
     ...(userName ? [{ type:"text", text:`${userName.toUpperCase()} SCORED`, font:"600 28px 'Barlow Condensed', sans-serif", fill:"#94a3b8", letterSpacing:"3px", gap:GAP_MED }] : []),
-    { type:"text", text:String(score), font:"700 200px 'Bebas Neue'", fill:rank.color, gap: userName ? GAP_LARGE : GAP_TIGHT },
-    ...(!userName ? [{ type:"text", text:"POINTS", font:"700 32px 'Bebas Neue'", fill:"#475569", letterSpacing:"6px", gap:GAP_LARGE }] : []),
+    { type:"text", text:String(score), font:"400 200px 'Anton'", fill:rank.color, gap: userName ? GAP_LARGE : GAP_TIGHT },
+    ...(!userName ? [{ type:"text", text:"POINTS", font:"400 32px 'Anton'", fill:"#475569", letterSpacing:"6px", gap:GAP_LARGE }] : []),
     { type:"stats", gap:GAP_LARGE },
     { type:"text", text:"Think you know cricket better?", font:"400 28px 'Barlow Condensed', sans-serif", fill:"#94a3b8", gap:GAP_MED },
     { type:"pill", gap:0 },
@@ -1471,6 +1709,7 @@ async function generateShareCardBlob({ score, rank, correct, wrong, maxStreak, u
   const metrics = steps.map(s => {
     if (s.type === "stats") return { ascent:0, descent:90 };
     if (s.type === "pill")  return { ascent:0, descent:76 };
+    if (s.type === "logo")  return { ascent:0, descent:92 };
     ctx.font = s.font;
     const m = ctx.measureText(s.text);
     const fontPx = parseInt(s.font.match(/(\d+)px/)[1], 10);
@@ -1491,8 +1730,8 @@ async function generateShareCardBlob({ score, rank, correct, wrong, maxStreak, u
   // exactly how tall the final content block is.
   const glow1cy = blockStartY + totalHeight * 0.22;
   const glow1 = ctx.createRadialGradient(W/2, glow1cy, 20, W/2, glow1cy, 360);
-  glow1.addColorStop(0, "rgba(181,217,156,0.20)");
-  glow1.addColorStop(1, "rgba(181,217,156,0)");
+  glow1.addColorStop(0, "rgba(200,255,77,0.16)");
+  glow1.addColorStop(1, "rgba(200,255,77,0)");
   ctx.fillStyle = glow1;
   ctx.fillRect(0, 0, W, H);
 
@@ -1509,7 +1748,21 @@ async function generateShareCardBlob({ score, rank, correct, wrong, maxStreak, u
     ctx.font = step.font || "";
     if (step.letterSpacing) ctx.letterSpacing = step.letterSpacing;
 
-    if (step.type === "text") {
+    if (step.type === "logo") {
+      const MARK = 88, GAP = 22;
+      ctx.font = "76px 'Anton', 'Impact', sans-serif";
+      ctx.letterSpacing = "4px";
+      const w1 = ctx.measureText("CRICKET").width, w2 = ctx.measureText("IQ").width;
+      const total = MARK + GAP + w1 + w2;
+      const x0 = W/2 - total/2;
+      if (markImg) ctx.drawImage(markImg, x0, cursorY + 2, MARK, MARK);
+      ctx.textAlign = "left";
+      const by = cursorY + 2 + MARK/2 + 28;
+      ctx.fillStyle = "#F5F7FF"; ctx.fillText("CRICKET", x0 + MARK + GAP, by);
+      ctx.fillStyle = "#C8FF4D"; ctx.fillText("IQ", x0 + MARK + GAP + w1, by);
+      ctx.textAlign = "center";
+      ctx.letterSpacing = "0px";
+    } else if (step.type === "text") {
       const baselineY = cursorY + ascent;
       if (step.grad) {
         const m = ctx.measureText(step.text);
@@ -1532,7 +1785,7 @@ async function generateShareCardBlob({ score, rank, correct, wrong, maxStreak, u
       const startX = W/2 - colW;
       statsData.forEach((s, si) => {
         const x = startX + si * colW;
-        ctx.font = "700 44px 'Bebas Neue'";
+        ctx.font = "400 44px 'Anton'";
         ctx.fillStyle = s.color;
         ctx.fillText(String(s.val), x, statsBaselineY);
         ctx.font = "600 20px 'Barlow Condensed', sans-serif";
@@ -1552,8 +1805,8 @@ async function generateShareCardBlob({ score, rank, correct, wrong, maxStreak, u
     } else if (step.type === "pill") {
       const pillW = 340, pillH = 76, pillX = W/2 - pillW/2, pillY = cursorY;
       const pillGrad = ctx.createLinearGradient(pillX, 0, pillX + pillW, 0);
-      pillGrad.addColorStop(0, "#b5d99c");
-      pillGrad.addColorStop(1, "#ffff82");
+      pillGrad.addColorStop(0, "#C8FF4D");
+      pillGrad.addColorStop(1, "#C8FF4D");
       ctx.fillStyle = pillGrad;
       const r = pillH / 2;
       ctx.beginPath();
@@ -1564,7 +1817,7 @@ async function generateShareCardBlob({ score, rank, correct, wrong, maxStreak, u
       ctx.arcTo(pillX, pillY, pillX + pillW, pillY, r);
       ctx.closePath();
       ctx.fill();
-      ctx.font = "700 36px 'Bebas Neue'";
+      ctx.font = "400 36px 'Anton'";
       ctx.fillStyle = "#0f172a";
       ctx.fillText("cricketiq.club", W/2, pillY + pillH/2 + 13);
     }
@@ -1645,7 +1898,7 @@ function ResultScreen({ score, correct, total, wrong, maxStreak, user, reason, o
       {reason === "complete" && [...Array(24)].map((_,i) => (
         <div key={i} className="rs-confetti" style={{
           left: `${Math.random()*100}%`, animationDelay:`${Math.random()*1.5}s`,
-          background: ["#f59e0b","#ef4444","#34d399","#38bdf8","#a78bfa"][i%5],
+          background: ["#C8FF4D","#F87171","#4ADE80","#38BDF8","#A78BFA"][i%5],
           animationDuration: `${Math.random()*1+1}s`
         }} />
       ))}
@@ -1849,7 +2102,8 @@ export default function App() {
   return (
     <>
       <style>{`
-@import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Barlow+Condensed:wght@400;600;700&family=Barlow:wght@400;500;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700&family=Bebas+Neue&family=Barlow+Condensed:wght@400;600;700&family=Barlow:wght@400;500;600&display=swap');
+:root{--f-disp:'Anton','Impact','Bebas Neue',sans-serif;--f-body:'Inter',ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif}
 
 @keyframes rippleAnim{0%{transform:scale(0);opacity:1}100%{transform:scale(1);opacity:0}}
 @keyframes particleFly{0%{transform:translate(0,0) scale(1);opacity:1}100%{transform:translate(var(--vx),var(--vy)) scale(0);opacity:0}}
@@ -1870,8 +2124,8 @@ export default function App() {
 @keyframes lightSweep{0%,100%{opacity:0.06}50%{opacity:0.14}}
 
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
-html,body{height:100%;background:#040810}
-body{font-family:'Barlow',sans-serif;color:#e2e8f0;overflow-x:hidden;text-size-adjust:100%;-webkit-text-size-adjust:100%;-moz-text-size-adjust:100%}
+html,body{height:100%;background:#080B16}
+body{font-family:var(--f-body);color:#F5F7FF;overflow-x:hidden;text-size-adjust:100%;-webkit-text-size-adjust:100%;-moz-text-size-adjust:100%}
 button{font-family:inherit;cursor:pointer;border:none;outline:none;background:none}
 button:disabled{cursor:not-allowed}
 
@@ -1918,10 +2172,10 @@ button:disabled{cursor:not-allowed}
 
 .hs-logo-block{text-align:center;display:flex;flex-direction:column;align-items:center;gap:8px}
 .hs-ball-wrap{position:relative;display:inline-block;margin-bottom:4px}
-.hs-ball{font-size:64px;display:block;animation:ballOrbit 3s ease-in-out infinite;filter:drop-shadow(0 0 24px #f59e0b88)}
-.hs-ball-glow{position:absolute;inset:-10px;border-radius:50%;background:radial-gradient(circle,#f59e0b33,transparent 70%);pointer-events:none}
-.hs-title{font-family:'Bebas Neue',sans-serif;font-size:64px;letter-spacing:6px;line-height:1;background:linear-gradient(135deg,#b5d99c 0%,#ffff82 100%);-webkit-background-clip:text;-webkit-text-fill-color:transparent;text-shadow:none}
-.hs-title span{background:linear-gradient(135deg,#b5d99c,#ffff82);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.hs-ball{width:84px;height:84px;display:block;border-radius:50%;animation:ballOrbit 3s ease-in-out infinite;filter:drop-shadow(0 0 24px rgba(200,255,77,0.5))}
+.hs-ball-glow{position:absolute;inset:-14px;border-radius:50%;background:radial-gradient(circle,rgba(200,255,77,0.22),transparent 70%);pointer-events:none}
+.hs-title{font-family:var(--f-disp);font-weight:400;font-size:64px;letter-spacing:.05em;line-height:1;color:#F5F7FF}
+.hs-title span{color:#C8FF4D}
 .hs-tagline{font-family:'Barlow Condensed',sans-serif;font-size:12px;letter-spacing:4px;color:#475569;text-transform:uppercase}
 
 .hs-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;width:100%}
@@ -1958,6 +2212,162 @@ button:disabled{cursor:not-allowed}
 .hs-signin-error{font-size:11px;color:#ef4444;text-align:center;max-width:280px;margin:0}
 .hs-ad-strip{width:100%;margin-top:8px}
 .hs-footer-links{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:4px;font-size:11px;color:#475569}
+/* ── HOME v2 (Stadium Night nav shell) ─────────────── */
+@keyframes hnToast{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,0)}}
+html,body{width:100%;max-width:none}
+body{display:block !important;place-items:initial !important}
+#root{max-width:none !important;width:100% !important;margin:0 !important;padding:0 !important;border:0 !important;text-align:left !important}
+.hn-root{min-height:100vh;min-height:100dvh;width:100%;position:relative;overflow-x:hidden;background:#080B16;color:#F5F7FF;font-family:var(--f-body)}
+.hn-floodlight{position:absolute;left:0;right:0;top:0;height:520px;pointer-events:none;background:radial-gradient(ellipse 80% 60% at 50% -10%,rgba(200,255,77,0.18),transparent 70%)}
+.hn-bar{position:sticky;top:0;z-index:20;border-bottom:1px solid rgba(60,75,120,0.6);background:rgba(8,11,22,0.72);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);padding-top:env(safe-area-inset-top,0px)}
+.hn-bar-inner{width:100%;height:64px;padding:0 calc(clamp(16px,4vw,56px) + env(safe-area-inset-right,0px)) 0 calc(clamp(16px,4vw,56px) + env(safe-area-inset-left,0px));display:flex;align-items:center;justify-content:space-between;gap:12px}
+.hn-brand{display:flex;align-items:center;gap:10px;flex-shrink:0}
+.hn-brand-ball{width:34px;height:34px;border-radius:50%;display:block;box-shadow:0 0 24px -6px #C8FF4D}
+.hn-brand-word{font-family:var(--f-disp);font-size:24px;letter-spacing:.05em;line-height:1}
+.hn-brand-word span{color:#C8FF4D}
+.hn-nav{display:none;align-items:center;gap:4px}
+.hn-nav{gap:10px}
+.hn-nav-item{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:38px;padding:6px 14px;border-radius:999px;font-size:14px;font-weight:500;color:#9AA5C4;transition:color .2s,background .2s}
+.hn-soon-chip{padding:0 6px;line-height:13px;border-radius:999px;background:#101A33;border:1px solid rgba(200,255,77,0.45);color:#C8FF4D;font-family:var(--f-body);font-size:9px;font-weight:600;letter-spacing:.8px;text-transform:uppercase;white-space:nowrap}
+.hn-nav-active{background:#C8FF4D;color:#0B1020}
+@media (hover:hover){.hn-nav-item:not(.hn-nav-active):hover{color:#F5F7FF}}
+.hn-right{display:flex;align-items:center;gap:8px}
+.hn-right .hs-user-wrap{position:relative;top:auto;right:auto}
+.hn-login-pill{padding:8px 18px;border-radius:999px;border:1px solid rgba(200,255,77,0.6);color:#C8FF4D;font-size:14px;font-weight:600;transition:background .2s,color .2s}
+@media (hover:hover){.hn-login-pill:hover{background:#C8FF4D;color:#0B1020}}
+.hn-login-pill:disabled{opacity:.6}
+.hn-burger{width:40px;height:40px;border-radius:50%;border:1px solid #2A3558;color:#F5F7FF;font-size:16px;display:grid;place-items:center}
+.hn-drawer{width:100%;padding:12px clamp(16px,4vw,56px) 16px;display:grid;grid-template-columns:1fr 1fr;gap:8px;border-top:1px solid rgba(60,75,120,0.6);animation:fadeIn .2s ease both}
+.hn-drawer-item{display:flex;align-items:center;justify-content:space-between;padding:12px 14px;border-radius:12px;border:1px solid rgba(60,75,120,0.7);font-size:14px;color:#9AA5C4;text-align:left}
+.hn-drawer-item em{font-style:normal;font-size:10px;letter-spacing:1px;text-transform:uppercase;color:#6B7699}
+.hn-drawer-active{background:#C8FF4D;color:#0B1020;border-color:#C8FF4D}
+.hn-toast{position:fixed;left:50%;bottom:calc(28px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:60;background:#101A33;border:1px solid rgba(200,255,77,0.5);color:#F5F7FF;padding:10px 18px;border-radius:999px;font-size:13px;white-space:nowrap;animation:hnToast .2s ease both}
+.hn-main{position:relative;z-index:1;width:100%;padding:28px calc(clamp(16px,4vw,56px) + env(safe-area-inset-right,0px)) calc(40px + env(safe-area-inset-bottom,0px)) calc(clamp(16px,4vw,56px) + env(safe-area-inset-left,0px));display:flex;flex-direction:column;gap:28px}
+.hn-main.hs-in{animation:hsIn .25s ease both}
+.hn-hero{text-align:center;display:flex;flex-direction:column;align-items:center;gap:18px;padding-top:12px}
+.hn-eyebrow{display:inline-block;padding:6px 16px;border-radius:999px;border:1px solid rgba(200,255,77,0.4);background:rgba(200,255,77,0.1);color:#C8FF4D;font-size:11px;font-weight:600;letter-spacing:3px;text-transform:uppercase}
+.hn-h1{font-family:var(--f-disp);font-weight:400;font-size:clamp(56px,15vw,112px);line-height:.95;letter-spacing:2px}
+.hn-h1 span{color:#C8FF4D;text-shadow:0 0 36px rgba(200,255,77,0.7)}
+.hn-lede{max-width:520px;font-size:15px;line-height:1.55;color:#9AA5C4;text-wrap:balance}
+.hn-cta-row{margin-top:8px;display:flex;flex-wrap:wrap;gap:12px;justify-content:center;width:100%}
+.hn-cta{display:inline-flex;align-items:center;gap:10px;padding:16px 34px;border-radius:999px;background:#C8FF4D;color:#0B1020;font-family:var(--f-disp);font-size:22px;letter-spacing:2px;box-shadow:0 0 40px -8px rgba(200,255,77,0.6);transition:transform .2s}
+.hn-cta-arrow{font-size:13px;transition:transform .2s}
+@media (hover:hover){.hn-cta:hover{transform:scale(1.03)}.hn-cta:hover .hn-cta-arrow{transform:translateX(4px)}}
+.hn-cta:active{transform:scale(.99)}
+.hn-cta-ghost{padding:16px 26px;border-radius:999px;border:1px solid #2A3558;color:#F5F7FF;font-family:var(--f-disp);font-size:22px;letter-spacing:2px;transition:border-color .2s,color .2s}
+@media (hover:hover){.hn-cta-ghost:hover{border-color:rgba(200,255,77,0.7);color:#C8FF4D}}
+.hn-signin{max-width:360px}
+.hn-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.hn-stat{padding:18px 8px;text-align:center;border-radius:18px;background:rgba(16,26,51,0.78);border:1px solid rgba(60,75,120,0.8);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.hn-stat-val{font-family:var(--f-disp);font-size:38px;line-height:1;color:#C8FF4D}
+.hn-stat-lbl{margin-top:6px;font-size:10px;letter-spacing:2.5px;color:#9AA5C4}
+.hn-tiles{display:grid;grid-template-columns:1fr;gap:14px}
+.hn-tile{position:relative;text-align:left;color:#F5F7FF;display:block;width:100%;padding:22px;border-radius:18px;border:1px solid #1E2848;overflow:hidden;transition:transform .25s cubic-bezier(.22,1,.36,1),border-color .2s}
+@media (hover:hover){.hn-tile:hover{transform:translateY(-4px);border-color:rgba(200,255,77,0.4)}}
+.hn-tile:active{transform:translateY(-1px) scale(.99)}
+.hn-tone-lime{background:linear-gradient(135deg,rgba(200,255,77,0.2),rgba(200,255,77,0.04))}
+.hn-tone-sky{background:linear-gradient(135deg,rgba(56,189,248,0.22),rgba(56,189,248,0.04))}
+.hn-tone-amber{background:linear-gradient(135deg,rgba(245,176,65,0.22),rgba(245,176,65,0.04))}
+.hn-tone-green{background:linear-gradient(135deg,rgba(74,222,128,0.2),rgba(74,222,128,0.04))}
+.hn-tile-icon{display:block;font-size:26px;color:#C8FF4D;line-height:1}
+.hn-tile-arrow{position:absolute;top:18px;right:20px;color:#6B7699;font-size:18px}
+.hn-tile-title{margin-top:16px;font-family:var(--f-disp);font-weight:400;font-size:26px;letter-spacing:1px}
+.hn-tile-body{margin-top:4px;font-size:14px;color:#9AA5C4}
+.hn-tile-soon{opacity:.8}
+.hn-tile-badge{position:absolute;right:18px;bottom:16px;padding:3px 9px;border-radius:999px;border:1px solid #2A3558;font-size:10px;letter-spacing:1.5px;color:#9AA5C4}
+@media (min-width:640px){
+  .hn-tiles{grid-template-columns:1fr 1fr}
+  .hn-main{gap:36px;padding-top:40px}
+}
+@media (min-width:1024px){
+  .hn-nav{display:flex}
+  .hn-burger{display:none}
+}
+@media (max-width:520px){.hn-right .hs-user-name{display:none}.hn-right .hs-user-chip{padding:4px}.hn-brand-word{font-size:22px}.hn-brand-ball{width:30px;height:30px}.hn-bar-inner{gap:8px}}
+@media (prefers-reduced-motion:reduce){.hn-main.hs-in,.hn-toast,.hn-drawer{animation:none}}
+
+/* ── ROOMS + LOBBY (sizes follow the Lovable design spec) ───────────── */
+.hn-brand{background:none;text-align:left;color:#F5F7FF;padding:0}
+.rm-main{position:relative;z-index:1;width:100%;max-width:800px;margin:0 auto;padding:32px calc(16px + env(safe-area-inset-right,0px)) calc(64px + env(safe-area-inset-bottom,0px)) calc(16px + env(safe-area-inset-left,0px));animation:hsIn .25s ease both}
+.rm-h1{font-family:var(--f-disp);font-weight:400;font-size:60px;line-height:1;letter-spacing:.02em;color:#F5F7FF}
+.rm-lede{margin-top:8px;font-size:16px;line-height:1.5;color:#9AA5C4}
+.rm-name{display:block;width:100%;max-width:420px;margin-top:20px;background:#080B16;border:1px solid #2B3758;border-radius:20px;padding:12px 16px;font-family:var(--f-body);font-size:16px;color:#F5F7FF}
+.rm-name::placeholder{color:#5B6688}
+.rm-name:focus,.rm-code:focus,.rm-q-input:focus{outline:none;border-color:#C8FF4D}
+.rm-grid{display:grid;grid-template-columns:1fr;gap:16px;margin-top:32px}
+.rm-card{padding:24px;border-radius:24px;background:rgba(16,26,51,0.78);border:1px solid rgba(43,55,88,0.8);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);display:flex;flex-direction:column}
+.rm-card-icon{font-size:28px;line-height:1}
+.rm-icon-lime{color:#C8FF4D}
+.rm-icon-sky{color:#38BDF8}
+.rm-card-title{margin-top:16px;font-family:var(--f-disp);font-weight:400;font-size:30px;line-height:1.2;letter-spacing:.02em;color:#F5F7FF}
+.rm-card-body{margin-top:4px;font-size:14px;line-height:1.45;color:#9AA5C4}
+.rm-q{margin-top:20px}
+.rm-q-label{font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#9AA5C4}
+.rm-q-row{display:flex;gap:8px;margin-top:8px}
+.rm-q-chip{flex:1;min-width:0;padding:10px 12px;border-radius:20px;border:1px solid #2B3758;background:transparent;color:#F5F7FF;font-family:var(--f-disp);font-size:20px;line-height:1.4;transition:border-color .2s,background .2s,color .2s}
+.rm-q-chip.rm-q-on{background:#C8FF4D;border-color:#C8FF4D;color:#0B1020}
+@media (hover:hover){.rm-q-chip:not(.rm-q-on):hover{border-color:rgba(200,255,77,0.6)}}
+.rm-q-custom-wrap{margin-top:16px;animation:fadeIn .2s ease both}
+.rm-q-custom-label{font-size:14px;color:#9AA5C4}
+.rm-q-input{display:block;width:100%;margin-top:8px;background:#080B16;border:1px solid #2B3758;border-radius:20px;padding:12px 16px;font-family:var(--f-disp);font-size:24px;color:#F5F7FF}
+.rm-q-input::placeholder{color:#5B6688}
+.rm-q-help{margin-top:8px;font-size:12px;color:#9AA5C4}
+.rm-q-help-bad{color:#F87171}
+.rm-code{display:block;width:100%;margin-top:20px;background:#080B16;border:1px solid #2B3758;border-radius:20px;padding:14px 16px;text-align:center;font-family:var(--f-disp);font-size:30px;letter-spacing:.4em;text-indent:.4em;color:#F5F7FF}
+.rm-code::placeholder{color:rgba(154,165,196,0.4)}
+.rm-btn-primary,.rm-btn-outline{width:100%;margin-top:auto;padding:14px;border-radius:999px;font-family:var(--f-disp);font-size:20px;line-height:1.4;letter-spacing:.05em;transition:background .2s,color .2s,transform .15s}
+.rm-card .rm-q,.rm-card .rm-code{margin-bottom:24px}
+.rm-btn-primary{border:1px solid #C8FF4D;background:#C8FF4D;color:#0B1020;box-shadow:0 0 40px -8px rgba(200,255,77,0.55)}
+.rm-btn-outline{border:1px solid #38BDF8;color:#38BDF8}
+@media (hover:hover){.rm-btn-outline:hover{background:#38BDF8;color:#0B1020}}
+.rm-btn-primary:active,.rm-btn-outline:active{transform:scale(.97)}
+.rm-btn-primary:disabled{opacity:.4;cursor:not-allowed}
+.rm-btn-outline:disabled{opacity:.6}
+.rm-error{margin-top:16px;font-size:14px;color:#F87171}
+.rm-how{margin-top:32px;padding:24px;border-radius:24px;border:1px solid #2B3758}
+.rm-how-title{display:flex;align-items:center;gap:8px;font-family:var(--f-disp);font-weight:400;font-size:24px;line-height:1.3;letter-spacing:.02em;color:#F5F7FF}
+.rm-how-title svg{color:#C8FF4D}
+.rm-steps{list-style:none;margin-top:16px;display:flex;flex-direction:column;gap:12px;font-size:14px;line-height:1.45;color:#9AA5C4}
+.rm-steps li{display:flex;gap:12px}
+.rm-step-num{flex-shrink:0;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:rgba(200,255,77,0.15);color:#C8FF4D;font-size:12px;font-weight:700}
+.rm-solo-wrap{margin-top:24px;text-align:center}
+.rm-solo{font-size:14px;color:#9AA5C4}
+@media (hover:hover){.rm-solo:hover{color:#C8FF4D}}
+@media (min-width:640px){.rm-grid{grid-template-columns:1fr 1fr}}
+@media (min-width:768px){.rm-h1{font-size:60px}}
+
+.lob-main{position:relative;z-index:1;width:100%;max-width:608px;margin:0 auto;padding:24px calc(16px + env(safe-area-inset-right,0px)) calc(64px + env(safe-area-inset-bottom,0px)) calc(16px + env(safe-area-inset-left,0px));text-align:center;animation:hsIn .25s ease both}
+.lob-label{font-size:12px;letter-spacing:.3em;text-transform:uppercase;color:#9AA5C4}
+.lob-code-box{margin-top:8px;display:inline-flex;align-items:center;gap:12px;padding:16px 32px;border-radius:24px;border:1px solid rgba(200,255,77,0.4);background:rgba(200,255,77,0.1);box-shadow:0 0 40px -8px rgba(200,255,77,0.55);font-family:var(--f-disp);font-size:60px;line-height:1;letter-spacing:.2em;color:#C8FF4D;transition:transform .15s}
+.lob-code-box:active{transform:scale(.96)}
+.lob-copy-ic{font-family:var(--f-body);font-size:20px;letter-spacing:0;opacity:.6}
+.lob-share{display:block;margin:16px auto 0;padding:6px 18px;border-radius:999px;border:1px solid rgba(200,255,77,0.5);color:#C8FF4D;font-family:var(--f-disp);font-size:15px;letter-spacing:.08em;transition:background .2s,color .2s}
+@media (hover:hover){.lob-share:hover{background:#C8FF4D;color:#0B1020}}
+.lob-list{margin-top:32px;display:grid;gap:12px;text-align:left}
+.lob-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 20px;border-radius:20px;background:rgba(16,26,51,0.78);border:1px solid rgba(43,55,88,0.8);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.lob-left{display:flex;align-items:center;gap:12px;min-width:0}
+.lob-avatar{flex-shrink:0;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:rgba(200,255,77,0.15);color:#C8FF4D;font-family:var(--f-disp);font-size:18px}
+.lob-name{font-family:var(--f-disp);font-size:20px;line-height:1.4;letter-spacing:.02em;color:#F5F7FF;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lob-role{font-size:12px;line-height:1.35;color:#9AA5C4}
+.lob-chip{display:inline-flex;align-items:center;gap:6px;flex-shrink:0;padding:4px 12px;border-radius:999px;background:rgba(74,222,128,0.15);color:#4ADE80;font-size:12px;line-height:1.5}
+.lob-chip-ready{background:#4ADE80;color:#0B1020;font-weight:600}
+.lob-meta{margin-top:24px;display:flex;align-items:center;justify-content:center;gap:8px;font-size:14px;color:#9AA5C4}
+.lob-cta{margin-top:32px;display:grid;gap:12px}
+.lob-ready{width:100%;padding:12px;border-radius:999px;border:1px solid #2B3758;color:#F5F7FF;font-family:var(--f-disp);font-size:20px;line-height:1.4;letter-spacing:.05em;transition:border-color .2s,background .2s,color .2s}
+.lob-ready-on{border-color:#4ADE80;background:rgba(74,222,128,0.15);color:#4ADE80}
+@media (hover:hover){.lob-ready:not(.lob-ready-on):hover{border-color:rgba(200,255,77,0.6)}}
+.lob-start{width:100%;padding:16px;border-radius:999px;background:#C8FF4D;color:#0B1020;font-family:var(--f-disp);font-size:24px;line-height:1.35;letter-spacing:.05em;box-shadow:0 0 40px -8px rgba(200,255,77,0.55);transition:transform .15s}
+.lob-start:active:not(:disabled){transform:scale(.97)}
+.lob-start:disabled{opacity:.4;cursor:not-allowed}
+.lob-hint{font-size:12px;color:#9AA5C4}
+.lob-waiting{padding:16px;border-radius:999px;border:1px dashed #2B3758;color:#9AA5C4;font-size:14px}
+.lob-leave{padding-top:8px;font-size:14px;color:#9AA5C4}
+@media (hover:hover){.lob-leave:hover{color:#C8FF4D}}
+.lob-error{font-size:14px;color:#F87171}
+@media (prefers-reduced-motion:reduce){.rm-main,.lob-main,.rm-q-custom-wrap{animation:none}}
+
+
+
 .hs-footer-links a{color:#64748b;text-decoration:underline}
 .rs-ad-strip{width:100%;margin-top:8px}
 @keyframes shineSlide{0%{left:-100%}50%,100%{left:150%}}
@@ -1981,9 +2391,9 @@ button:disabled{cursor:not-allowed}
 .qs-heart{font-size:19px;transition:all 0.3s}
 .qs-heart.dead{animation:heartbeat 0.4s ease}
 .qs-score-wrap{position:relative;flex-shrink:0}
-.qs-score{font-family:'Bebas Neue',sans-serif;font-size:19px;color:#f59e0b;background:#0f172a;border:1px solid #f59e0b33;border-radius:18px;padding:3px 11px;white-space:nowrap}
+.qs-score{font-family:var(--f-disp);font-size:19px;color:#f59e0b;background:#0f172a;border:1px solid #f59e0b33;border-radius:18px;padding:3px 11px;white-space:nowrap}
 .qs-score span{font-size:11px;color:#475569;margin-left:2px}
-.qs-streak{font-family:'Bebas Neue',sans-serif;font-size:15px;color:var(--sc);background:color-mix(in srgb,var(--sc) 15%,transparent);border:1px solid color-mix(in srgb,var(--sc) 40%,transparent);border-radius:18px;padding:3px 9px;animation:streakPop 0.4s ease;flex-shrink:0;white-space:nowrap}
+.qs-streak{font-family:var(--f-disp);font-size:15px;color:var(--sc);background:color-mix(in srgb,var(--sc) 15%,transparent);border:1px solid color-mix(in srgb,var(--sc) 40%,transparent);border-radius:18px;padding:3px 9px;animation:streakPop 0.4s ease;flex-shrink:0;white-space:nowrap}
 
 .qs-ll-mini-row{display:flex;gap:6px;flex-shrink:0}
 .qs-ll-mini{
@@ -1995,15 +2405,15 @@ button:disabled{cursor:not-allowed}
 @media (hover: hover) {
   .qs-ll-mini:hover:not(:disabled){border-color:#a78bfa;box-shadow:0 3px 12px #a78bfa22}
 }
-.qs-ll-mini-icon{font-family:'Bebas Neue',sans-serif;font-size:12px;color:#a78bfa;letter-spacing:0.5px;white-space:nowrap}
+.qs-ll-mini-icon{font-family:var(--f-disp);font-size:12px;color:#a78bfa;letter-spacing:0.5px;white-space:nowrap}
 .qs-ll-mini-used{opacity:0.35}
 .qs-ll-mini-strike{position:absolute;inset:0;border-radius:10px;overflow:hidden}
 .qs-ll-mini-strike::after{content:'';position:absolute;top:50%;left:-5%;width:110%;height:1.5px;background:#ef4444;transform:rotate(-20deg)}
 
 .qs-ribbon{display:flex;align-items:center;justify-content:space-between;background:linear-gradient(135deg,#0f172a,#131c35);border:1px solid #1e3a5f;border-radius:14px;padding:10px 16px;position:relative;z-index:1}
 .qs-ribbon-item{display:flex;flex-direction:column;align-items:center;gap:2px;flex:1}
-.qs-ribbon-val{font-family:'Bebas Neue',sans-serif;font-size:22px;line-height:1;transition:color 0.3s}
-.qs-ribbon-lbl{font-size:9px;color:#475569;letter-spacing:2px;font-family:'Barlow Condensed',sans-serif;font-weight:700}
+.qs-ribbon-val{font-family:var(--f-disp);font-size:22px;line-height:1;transition:color 0.3s}
+.qs-ribbon-lbl{font-size:9px;color:#475569;letter-spacing:2px;font-family:var(--f-body);font-weight:700}
 .qs-ribbon-sep{width:1px;height:28px;background:#1e3a5f}
 
 .qs-card-wrap{
@@ -2015,14 +2425,14 @@ button:disabled{cursor:not-allowed}
 .qs-card-wrap.flipping{animation:cardFlipOut 0.4s ease forwards}
 .qs-card-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
 .qs-cat-badge{
-  font-family:'Barlow Condensed',sans-serif;font-size:12px;font-weight:700;letter-spacing:2px;
+  font-family:var(--f-body);font-size:12px;font-weight:700;letter-spacing:2px;
   color:var(--cc);background:color-mix(in srgb,var(--cc) 15%,transparent);
   border:1px solid color-mix(in srgb,var(--cc) 35%,transparent);
   border-radius:20px;padding:5px 12px;display:flex;gap:6px;align-items:center;
 }
-.qs-qnum{font-family:'Bebas Neue',sans-serif;font-size:13px;letter-spacing:3px;margin-bottom:10px}
-.qs-qtext{font-family:'Barlow Condensed',sans-serif;font-size:18px;font-weight:600;line-height:1.5;color:#e2e8f0}
-.qs-correct-reveal{font-family:'Bebas Neue',sans-serif;font-size:20px;color:#34d399;margin-top:8px;letter-spacing:1px}
+.qs-qnum{font-family:var(--f-disp);font-size:13px;letter-spacing:3px;margin-bottom:10px}
+.qs-qtext{font-family:var(--f-body);font-size:18px;font-weight:600;line-height:1.5;color:#e2e8f0}
+.qs-correct-reveal{font-family:var(--f-disp);font-size:20px;color:#34d399;margin-top:8px;letter-spacing:1px}
 
 .qs-options{display:flex;flex-direction:column;gap:10px;position:relative;z-index:1}
 .qs-opt{
@@ -2039,7 +2449,7 @@ button:disabled{cursor:not-allowed}
 }
 .qs-opt-label{
   width:32px;height:32px;border-radius:9px;display:flex;align-items:center;justify-content:center;
-  font-family:'Bebas Neue',sans-serif;font-size:16px;flex-shrink:0;
+  font-family:var(--f-disp);font-size:16px;flex-shrink:0;
   background:#1e293b;color:#64748b;border:1.5px solid #334155;transition:all 0.2s;
 }
 .qs-opt-label-correct{background:#34d399;color:#fff;border-color:#34d399;box-shadow:0 0 12px #34d39966}
@@ -2070,17 +2480,17 @@ button:disabled{cursor:not-allowed}
 .rs-icon-wrap{position:relative;display:flex;align-items:center;justify-content:center;width:96px;height:96px;margin:0 auto 24px;isolation:isolate}
 .rs-icon-wrap::before{content:'';position:absolute;inset:-12px;border-radius:50%;border:2px solid var(--ring-color,#94a3b8);opacity:0.4;animation:ringRotate 8s linear infinite;pointer-events:none;z-index:-1}
 .rs-icon{font-size:80px;line-height:1;display:flex;align-items:center;justify-content:center;animation:scaleIn 0.6s cubic-bezier(.34,1.56,.64,1) both}
-.rs-result-label{font-family:'Bebas Neue',sans-serif;font-size:36px;letter-spacing:4px}
+.rs-result-label{font-family:var(--f-disp);font-size:36px;letter-spacing:4px}
 .rs-result-sub{font-size:14px;color:#94a3b8;text-align:center}
-.rs-gameover-tag{font-family:'Barlow Condensed',sans-serif;font-size:12px;letter-spacing:3px;color:#ef4444;background:#ef444411;border:1px solid #ef444433;border-radius:20px;padding:4px 14px}
+.rs-gameover-tag{font-family:var(--f-body);font-size:12px;letter-spacing:3px;color:#ef4444;background:#ef444411;border:1px solid #ef444433;border-radius:20px;padding:4px 14px}
 
 .rs-score-block{text-align:center;margin:4px 0}
-.rs-score-num{font-family:'Bebas Neue',sans-serif;font-size:88px;line-height:1;letter-spacing:-2px}
-.rs-score-lbl{font-family:'Bebas Neue',sans-serif;font-size:16px;letter-spacing:6px;color:#475569;margin-top:-8px}
+.rs-score-num{font-family:var(--f-disp);font-size:88px;line-height:1;letter-spacing:-2px}
+.rs-score-lbl{font-family:var(--f-disp);font-size:16px;letter-spacing:6px;color:#475569;margin-top:-8px}
 
 .rs-bars{width:100%;background:linear-gradient(135deg,#0f172a,#1a2744);border:1px solid #1e3a5f;border-radius:18px;padding:20px;display:flex;flex-direction:column;gap:16px}
 .rs-bar-row{animation:fadeSlideUp 0.5s ease both}
-.rs-bar-head{display:flex;justify-content:space-between;font-family:'Barlow Condensed',sans-serif;font-size:13px;font-weight:700;letter-spacing:2px;color:#94a3b8;margin-bottom:8px}
+.rs-bar-head{display:flex;justify-content:space-between;font-family:var(--f-body);font-size:13px;font-weight:700;letter-spacing:2px;color:#94a3b8;margin-bottom:8px}
 .rs-bar-track{background:#1e293b;border-radius:6px;height:8px;overflow:hidden}
 .rs-bar-fill{height:100%;border-radius:6px;transition:width 1s cubic-bezier(.34,1.2,.64,1)}
 
@@ -2088,7 +2498,7 @@ button:disabled{cursor:not-allowed}
   width:100%;padding:18px;border-radius:16px;margin-top:4px;
   background:linear-gradient(135deg,#b5d99c,#ffff82);
   border:none;
-  font-family:'Bebas Neue',sans-serif;font-size:20px;letter-spacing:3px;color:#0f172a;
+  font-family:var(--f-disp);font-size:20px;letter-spacing:3px;color:#0f172a;
   transition:all 0.2s;box-shadow:0 4px 16px rgba(181,217,156,0.15);
 }
 .rs-share-cta:disabled{opacity:0.7}
@@ -2101,7 +2511,7 @@ button:disabled{cursor:not-allowed}
   width:100%;padding:18px;border-radius:16px;
   background:linear-gradient(135deg,#1e293b,#273549);
   border:1.5px solid #334155;
-  font-family:'Bebas Neue',sans-serif;font-size:20px;letter-spacing:3px;color:#e2e8f0;
+  font-family:var(--f-disp);font-size:20px;letter-spacing:3px;color:#e2e8f0;
   transition:all 0.2s;margin-top:4px;
 }
 @media (hover: hover) {
@@ -2119,13 +2529,13 @@ button:disabled{cursor:not-allowed}
 .sg-content{display:flex;flex-direction:column;align-items:center;gap:14px;width:100%;text-align:center;opacity:0;transform:translateY(20px);transition:opacity 0.5s,transform 0.5s}
 .sg-in{opacity:1;transform:translateY(0)}
 .sg-icon{font-size:64px;line-height:1;display:flex;align-items:center;justify-content:center;height:80px;animation:scaleIn 0.6s cubic-bezier(.34,1.56,.64,1) both}
-.sg-title{font-family:'Bebas Neue',sans-serif;font-size:28px;letter-spacing:2px;margin:0;color:#e2e8f0}
+.sg-title{font-family:var(--f-disp);font-size:28px;letter-spacing:2px;margin:0;color:#e2e8f0}
 .sg-sub{font-size:14px;color:#94a3b8;line-height:1.5;max-width:340px;margin:0 0 8px}
 .sg-google-btn{
   width:100%;max-width:320px;padding:14px 20px;border-radius:14px;
   background:#fff;color:#1f1f1f;
   display:flex;align-items:center;justify-content:center;gap:10px;
-  font-family:'Barlow',sans-serif;font-size:15px;font-weight:600;
+  font-family:var(--f-body);font-size:15px;font-weight:600;
   transition:all 0.2s;box-shadow:0 4px 16px rgba(0,0,0,0.2);
 }
 @media (hover: hover) {
@@ -2138,17 +2548,17 @@ button:disabled{cursor:not-allowed}
 /* ── PLAY MODE MODAL ──────────────────── */
 .pm-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.32);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;z-index:50;padding:20px}
 .pm-modal{width:100%;max-width:360px;background:linear-gradient(180deg,#0a1420,#0f172a);border-radius:24px;border:1px solid #1e3a5f;padding:26px 22px;animation:scaleIn 0.25s ease both}
-.pm-title{font-family:'Bebas Neue',sans-serif;font-size:20px;letter-spacing:2px;color:#e2e8f0;text-align:center;margin-bottom:20px}
+.pm-title{font-family:var(--f-disp);font-size:20px;letter-spacing:2px;color:#e2e8f0;text-align:center;margin-bottom:20px}
 .pm-card{width:100%;display:flex;align-items:center;gap:14px;border-radius:16px;padding:18px;margin-bottom:12px;text-align:left;transition:transform 0.15s}
 .pm-card:last-child{margin-bottom:0}
 .pm-card-offline{background:linear-gradient(135deg,#0f172a,#1a2744);border:1.5px solid #1e3a5f}
 .pm-card-room{background:linear-gradient(135deg,#0f172a,#1a2744);border:1.5px solid #1e3a5f}
 .pm-card-icon{font-size:28px;flex-shrink:0}
 .pm-card-text{display:flex;flex-direction:column;gap:2px}
-.pm-card-heading{font-family:'Bebas Neue',sans-serif;font-size:18px;letter-spacing:1px}
+.pm-card-heading{font-family:var(--f-disp);font-size:18px;letter-spacing:1px}
 .pm-heading-offline{color:#b5d99c}
 .pm-heading-room{color:#c4b5fd}
-.pm-card-sub{font-family:'Barlow Condensed',sans-serif;font-size:13px;color:#94a3b8}
+.pm-card-sub{font-family:var(--f-body);font-size:13px;color:#94a3b8}
 
 /* ── ROOM SCREEN ──────────────────────── */
 .room-root{
@@ -2157,62 +2567,174 @@ button:disabled{cursor:not-allowed}
   display:flex;flex-direction:column;position:relative;
   transform:translateZ(0);-webkit-transform:translateZ(0);
 }
-.room-back{align-self:flex-start;font-family:'Barlow Condensed',sans-serif;font-size:14px;color:#94a3b8;background:none;padding:6px 0;margin-bottom:16px}
-.room-title{font-family:'Bebas Neue',sans-serif;font-size:22px;letter-spacing:2px;color:#e2e8f0;margin-bottom:4px}
-.room-subtitle{font-family:'Barlow Condensed',sans-serif;font-size:13px;color:#64748b;margin-bottom:22px}
+.room-back{align-self:flex-start;font-family:var(--f-body);font-size:14px;color:#94a3b8;background:none;padding:6px 0;margin-bottom:16px}
+.room-title{font-family:var(--f-disp);font-size:22px;letter-spacing:2px;color:#e2e8f0;margin-bottom:4px}
+.room-subtitle{font-family:var(--f-body);font-size:13px;color:#64748b;margin-bottom:22px}
 .room-tabs{display:flex;background:#0f172a;border-radius:12px;padding:4px;margin-bottom:20px}
-.room-tab{flex:1;text-align:center;padding:10px;border-radius:9px;font-family:'Bebas Neue',sans-serif;font-size:14px;letter-spacing:1px;color:#64748b;background:none}
+.room-tab{flex:1;text-align:center;padding:10px;border-radius:9px;font-family:var(--f-disp);font-size:14px;letter-spacing:1px;color:#64748b;background:none}
 .room-tab-active{background:#ffffff;color:#1f1f1f}
 .room-name-input,.room-code-input{
   width:100%;background:#0f172a;border:1.5px solid #1e3a5f;border-radius:12px;
-  padding:14px 16px;font-family:'Barlow Condensed',sans-serif;font-size:16px;color:#e2e8f0;
+  padding:14px 16px;font-family:var(--f-body);font-size:16px;color:#e2e8f0;
   margin-bottom:16px;box-sizing:border-box;
 }
-.room-code-input{font-family:'Bebas Neue',sans-serif;font-size:24px;letter-spacing:8px;text-align:center}
+.room-code-input{font-family:var(--f-disp);font-size:24px;letter-spacing:8px;text-align:center}
 .room-name-input::placeholder,.room-code-input::placeholder{color:#475569;letter-spacing:normal}
-.room-desc{font-family:'Barlow Condensed',sans-serif;font-size:14px;color:#94a3b8;line-height:1.5;margin:0 0 20px}
-.room-primary-btn{width:100%;background:linear-gradient(135deg,#b5d99c,#ffff82);color:#0f172a;font-family:'Bebas Neue',sans-serif;font-size:17px;letter-spacing:2px;padding:16px;border-radius:14px}
+.room-desc{font-family:var(--f-body);font-size:14px;color:#94a3b8;line-height:1.5;margin:0 0 20px}
+.room-primary-btn{width:100%;background:linear-gradient(135deg,#b5d99c,#ffff82);color:#0f172a;font-family:var(--f-disp);font-size:17px;letter-spacing:2px;padding:16px;border-radius:14px}
 .room-primary-btn:disabled{opacity:0.7}
-.room-error{font-family:'Barlow Condensed',sans-serif;font-size:13px;color:#ef4444;text-align:center;margin-top:14px}
+.room-error{font-family:var(--f-body);font-size:13px;color:#ef4444;text-align:center;margin-top:14px}
 
-.room-code-label{font-family:'Barlow Condensed',sans-serif;font-size:12px;letter-spacing:2px;color:#64748b;text-align:center;margin-bottom:8px}
-.room-code{font-family:'Bebas Neue',sans-serif;font-size:40px;letter-spacing:9px;color:#b5d99c;text-align:center;margin-bottom:18px}
+.room-code-label{font-family:var(--f-body);font-size:12px;letter-spacing:2px;color:#64748b;text-align:center;margin-bottom:8px}
+.room-code{font-family:var(--f-disp);font-size:40px;letter-spacing:9px;color:#b5d99c;text-align:center;margin-bottom:18px}
 .room-share-row{display:flex;gap:10px;margin-bottom:26px}
-.room-share-btn{flex:1;background:#0f172a;border:1px solid #1e3a5f;border-radius:12px;padding:12px;display:flex;align-items:center;justify-content:center;gap:6px;font-family:'Bebas Neue',sans-serif;font-size:12px;letter-spacing:1px;color:#e2e8f0}
+.room-share-btn{flex:1;background:#0f172a;border:1px solid #1e3a5f;border-radius:12px;padding:12px;display:flex;align-items:center;justify-content:center;gap:6px;font-family:var(--f-disp);font-size:12px;letter-spacing:1px;color:#e2e8f0}
 .room-share-icon{font-size:14px}
 .room-share-primary{background:#ffffff;border-color:transparent;color:#1f1f1f}
-.room-players-label{font-family:'Barlow Condensed',sans-serif;font-size:12px;letter-spacing:1px;color:#64748b;margin-bottom:10px}
+.room-players-label{font-family:var(--f-body);font-size:12px;letter-spacing:1px;color:#64748b;margin-bottom:10px}
 .room-players-list{display:flex;flex-direction:column;gap:8px;margin-bottom:24px;flex:1}
 .room-player-row{display:flex;align-items:center;gap:10px;background:#0f172a;border:1px solid #1e3a5f;border-radius:12px;padding:10px 14px}
-.room-player-avatar{width:28px;height:28px;border-radius:50%;background:#b5d99c;display:flex;align-items:center;justify-content:center;font-family:'Bebas Neue',sans-serif;font-size:13px;color:#0f172a;flex-shrink:0}
-.room-player-name{font-family:'Barlow Condensed',sans-serif;font-size:14px;color:#e2e8f0;flex:1;text-align:left}
-.room-player-host{font-family:'Barlow Condensed',sans-serif;font-size:10px;letter-spacing:1px;color:#f59e0b}
-.room-player-empty{border-style:dashed;color:#475569;font-family:'Barlow Condensed',sans-serif;font-size:13px;justify-content:center}
-.room-start-btn{width:100%;background:linear-gradient(135deg,#b5d99c,#ffff82);color:#0f172a;font-family:'Bebas Neue',sans-serif;font-size:17px;letter-spacing:2px;padding:16px;border-radius:14px}
+.room-player-avatar{width:28px;height:28px;border-radius:50%;background:#b5d99c;display:flex;align-items:center;justify-content:center;font-family:var(--f-disp);font-size:13px;color:#0f172a;flex-shrink:0}
+.room-player-name{font-family:var(--f-body);font-size:14px;color:#e2e8f0;flex:1;text-align:left}
+.room-player-host{font-family:var(--f-body);font-size:10px;letter-spacing:1px;color:#f59e0b}
+.room-player-empty{border-style:dashed;color:#475569;font-family:var(--f-body);font-size:13px;justify-content:center}
+.room-start-btn{width:100%;background:linear-gradient(135deg,#b5d99c,#ffff82);color:#0f172a;font-family:var(--f-disp);font-size:17px;letter-spacing:2px;padding:16px;border-radius:14px}
 .room-start-btn:disabled{opacity:0.5}
-.room-waiting-host{text-align:center;font-family:'Barlow Condensed',sans-serif;font-size:14px;color:#94a3b8;padding:16px}
-.room-loading{text-align:center;font-family:'Barlow Condensed',sans-serif;font-size:15px;color:#94a3b8;padding:60px 20px}
+.room-waiting-host{text-align:center;font-family:var(--f-body);font-size:14px;color:#94a3b8;padding:16px}
+.room-loading{text-align:center;font-family:var(--f-body);font-size:15px;color:#94a3b8;padding:60px 20px}
 
 /* ── ROOM QUIZ ────────────────────────── */
 .room-waiting-block{margin-top:20px;text-align:center;position:relative;z-index:1}
-.room-waiting-text{font-family:'Barlow Condensed',sans-serif;font-size:13px;color:#94a3b8;margin-bottom:10px}
+.room-waiting-text{font-family:var(--f-body);font-size:13px;color:#94a3b8;margin-bottom:10px}
 .room-waiting-avatars{display:flex;justify-content:center;gap:6px}
-.room-waiting-avatar{width:26px;height:26px;border-radius:50%;background:#1e3a5f;color:#64748b;display:flex;align-items:center;justify-content:center;font-family:'Bebas Neue',sans-serif;font-size:11px;transition:all 0.3s}
+.room-waiting-avatar{width:26px;height:26px;border-radius:50%;background:#1e3a5f;color:#64748b;display:flex;align-items:center;justify-content:center;font-family:var(--f-disp);font-size:11px;transition:all 0.3s}
 .room-waiting-avatar-done{background:#34d399;color:#052e14}
 .room-progress-track{width:100%;height:6px;background:#0f172a;border-radius:4px;overflow:hidden;margin:14px 0 4px;position:relative;z-index:1}
 .room-progress-fill{height:100%;background:linear-gradient(90deg,#b5d99c,#34d399);border-radius:4px;transition:width 0.5s ease}
 
 /* ── ROOM LEADERBOARD ─────────────────── */
 .lb-trophy{font-size:44px;text-align:center;margin-bottom:14px}
-.lb-title{font-family:'Bebas Neue',sans-serif;font-size:24px;letter-spacing:2px;color:#f59e0b;text-align:center;margin-bottom:4px}
-.lb-room-code{font-family:'Barlow Condensed',sans-serif;font-size:12px;color:#64748b;text-align:center;margin-bottom:24px}
+.lb-title{font-family:var(--f-disp);font-size:24px;letter-spacing:2px;color:#f59e0b;text-align:center;margin-bottom:4px}
+.lb-room-code{font-family:var(--f-body);font-size:12px;color:#64748b;text-align:center;margin-bottom:24px}
 .lb-list{display:flex;flex-direction:column;gap:8px;width:100%;margin-bottom:24px}
 .lb-row{display:flex;align-items:center;gap:12px;background:#0f172a;border:1px solid #1e3a5f;border-radius:12px;padding:12px 14px}
 .lb-row-first{background:linear-gradient(135deg,#2d2408,#3d3010);border-color:#f59e0b}
-.lb-rank{font-family:'Bebas Neue',sans-serif;font-size:18px;width:20px;flex-shrink:0}
-.lb-avatar{width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:'Bebas Neue',sans-serif;font-size:14px;flex-shrink:0}
-.lb-name{font-family:'Barlow Condensed',sans-serif;font-size:15px;color:#e2e8f0;flex:1;text-align:left}
-.lb-score{font-family:'Bebas Neue',sans-serif;font-size:20px}
+.lb-rank{font-family:var(--f-disp);font-size:18px;width:20px;flex-shrink:0}
+.lb-avatar{width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:var(--f-disp);font-size:14px;flex-shrink:0}
+.lb-name{font-family:var(--f-body);font-size:15px;color:#e2e8f0;flex:1;text-align:left}
+.lb-score{font-family:var(--f-disp);font-size:20px}
+
+/* ══ STADIUM NIGHT restyle: quiz, results, sign-in, modal, leaderboard ══ */
+body::before{content:'';position:fixed;inset:0;background:radial-gradient(60% 40% at 50% 0%,rgba(200,255,77,0.07),transparent 70%);pointer-events:none}
+.qs-root,.rs-root,.sg-root,.room-root{position:relative;z-index:1}
+
+/* quiz — top bar */
+.qs-ll-mini{background:transparent;border:1px solid #2B3758;border-radius:999px;padding:5px 10px}
+.qs-heart{font-size:17px}
+.qs-topbar{gap:6px}
+@media (max-width:420px){.qs-topbar-divider{display:none}.qs-score{padding:3px 10px;font-size:18px}.qs-ll-mini-row{gap:4px}}
+@media (hover:hover){.qs-ll-mini:hover:not(:disabled){border-color:rgba(200,255,77,0.6);box-shadow:none}}
+.qs-ll-mini-icon{font-size:13px;color:#C8FF4D;letter-spacing:.05em}
+.qs-ll-mini-strike{border-radius:999px}
+.qs-ll-mini-strike::after{background:#F87171}
+.qs-score{font-size:20px;color:#C8FF4D;background:rgba(200,255,77,0.1);border:1px solid rgba(200,255,77,0.4);border-radius:999px;padding:4px 14px}
+.qs-score span{font-family:var(--f-body);font-size:11px;color:#9AA5C4;letter-spacing:.08em}
+.qs-streak{border-radius:999px}
+.qs-topbar-divider{background:#2B3758}
+
+/* quiz — ribbon + question card */
+.qs-ribbon{background:rgba(16,26,51,0.78);border:1px solid rgba(43,55,88,0.8);border-radius:20px;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.qs-ribbon-val{font-size:24px}
+.qs-ribbon-lbl{font-size:10px;color:#9AA5C4;letter-spacing:.14em;font-weight:600}
+.qs-ribbon-sep{background:#2B3758}
+.qs-card-wrap{background:rgba(16,26,51,0.78);border:1px solid rgba(43,55,88,0.8);border-radius:24px;padding:22px;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.qs-cat-badge{font-size:11px;font-weight:600;letter-spacing:.12em;padding:6px 12px;border-radius:999px}
+.qs-qnum{font-size:15px;letter-spacing:.2em;margin-bottom:10px}
+.qs-qtext{font-size:19px;font-weight:600;line-height:1.45;color:#F5F7FF}
+.qs-correct-reveal{font-size:24px;color:#4ADE80;letter-spacing:.04em}
+
+/* quiz — answer options */
+.qs-opt{border-radius:20px;border:1px solid #2B3758;background:rgba(16,26,51,0.78);color:#F5F7FF;padding:14px 16px}
+@media (hover:hover){.qs-opt:hover:not(:disabled){transform:translateX(4px);border-color:rgba(200,255,77,0.6);background:rgba(26,39,72,0.9)}}
+.qs-opt-label{width:36px;height:36px;border-radius:50%;background:rgba(200,255,77,0.15);color:#C8FF4D;border:0;font-size:18px}
+.qs-opt-label-correct{background:#4ADE80;color:#0B1020;box-shadow:0 0 14px rgba(74,222,128,0.5)}
+.qs-opt-label-wrong{background:#F87171;color:#0B1020;box-shadow:0 0 14px rgba(248,113,113,0.5)}
+.qs-opt-text{font-size:15px;font-weight:500;color:#F5F7FF}
+.qs-opt-check{color:#4ADE80}
+.qs-opt-cross{color:#F87171}
+.qs-opt-correct{border-color:#4ADE80;background:rgba(74,222,128,0.12)!important}
+.qs-opt-wrong{border-color:#F87171;background:rgba(248,113,113,0.12)!important}
+
+/* room quiz extras */
+.room-progress-track{height:6px;background:rgba(43,55,88,0.6);border-radius:999px}
+.room-progress-fill{background:#C8FF4D;border-radius:999px;box-shadow:0 0 12px rgba(200,255,77,0.55)}
+.room-waiting-text{font-size:13px;color:#9AA5C4}
+.room-waiting-avatar{background:rgba(200,255,77,0.15);color:#C8FF4D;width:28px;height:28px;font-size:13px}
+.room-waiting-avatar-done{background:#4ADE80;color:#0B1020}
+.room-loading{color:#9AA5C4;font-size:15px}
+.room-error{color:#F87171}
+.room-primary-btn{width:100%;background:#C8FF4D;color:#0B1020;font-family:var(--f-disp);font-size:20px;letter-spacing:.05em;padding:14px;border-radius:999px;box-shadow:0 0 40px -8px rgba(200,255,77,0.55)}
+
+/* results */
+.rs-result-label{font-size:42px;letter-spacing:.05em}
+.rs-result-sub{font-size:14px;color:#9AA5C4}
+.rs-gameover-tag{font-size:11px;font-weight:600;letter-spacing:.14em;border-radius:999px;color:#F87171;background:rgba(248,113,113,0.1);border-color:rgba(248,113,113,0.35)}
+.rs-score-num{font-size:96px;letter-spacing:.01em}
+.rs-score-lbl{font-size:16px;letter-spacing:.3em;color:#9AA5C4;margin-top:-4px}
+.rs-bars{background:rgba(16,26,51,0.78);border:1px solid rgba(43,55,88,0.8);border-radius:24px;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.rs-bar-head{font-size:12px;font-weight:600;letter-spacing:.12em;color:#9AA5C4}
+.rs-bar-track{background:rgba(43,55,88,0.6);border-radius:999px}
+.rs-bar-fill{border-radius:999px}
+.rs-share-cta{padding:14px;border-radius:999px;background:#C8FF4D;font-size:22px;letter-spacing:.05em;color:#0B1020;box-shadow:0 0 40px -8px rgba(200,255,77,0.55)}
+@media (hover:hover){.rs-share-cta:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 0 48px -6px rgba(200,255,77,0.7)}}
+.rs-share-error{color:#F87171}
+.rs-cta{padding:13px;border-radius:999px;background:transparent;border:1px solid #2B3758;font-size:20px;letter-spacing:.05em;color:#F5F7FF}
+@media (hover:hover){.rs-cta:hover{border-color:rgba(200,255,77,0.6);color:#C8FF4D;transform:none;box-shadow:none}}
+
+/* sign-in gate */
+.sg-title{font-size:34px;letter-spacing:.03em;color:#F5F7FF}
+.sg-sub{color:#9AA5C4}
+.sg-google-btn{border-radius:999px;padding:14px 20px}
+.sg-error{color:#F87171}
+.sg-skip{color:#9AA5C4}
+
+/* play-mode modal */
+.pm-overlay{background:rgba(4,8,16,0.6)}
+.pm-modal{background:rgba(16,26,51,0.95);border:1px solid rgba(43,55,88,0.9);border-radius:24px;max-width:380px;box-shadow:0 30px 80px -20px rgba(0,0,0,0.7)}
+.pm-title{font-size:26px;letter-spacing:.04em;color:#F5F7FF}
+.pm-card{border-radius:20px;padding:16px 18px}
+.pm-card-offline,.pm-card-room{background:rgba(8,11,22,0.6);border:1px solid #2B3758}
+@media (hover:hover){.pm-card:hover{border-color:rgba(200,255,77,0.6)}}
+.pm-card-heading{font-size:20px;letter-spacing:.04em}
+.pm-heading-offline{color:#C8FF4D}
+.pm-heading-room{color:#38BDF8}
+.pm-card-sub{font-size:13px;color:#9AA5C4}
+
+/* room leaderboard */
+.lb-trophy{font-size:48px;margin-bottom:10px}
+.lb-title{font-size:44px;letter-spacing:.03em;color:#C8FF4D;margin-bottom:4px}
+.lb-room-code{font-size:12px;letter-spacing:.3em;text-transform:uppercase;color:#9AA5C4;margin-bottom:28px}
+.lb-list{gap:12px;margin-bottom:28px}
+.lb-row{gap:12px;background:rgba(16,26,51,0.78);border:1px solid rgba(43,55,88,0.8);border-radius:20px;padding:14px 18px;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.lb-row-first{background:rgba(200,255,77,0.1);border-color:rgba(200,255,77,0.4);box-shadow:0 0 40px -10px rgba(200,255,77,0.5)}
+.lb-rank{font-size:22px;width:24px}
+.lb-avatar{width:40px;height:40px;font-size:18px;background:rgba(200,255,77,0.15);color:#C8FF4D}
+.lb-name{font-family:var(--f-disp);font-size:20px;letter-spacing:.02em;color:#F5F7FF;line-height:1.3}
+.lb-host{font-size:11px;color:#C8FF4D;background:rgba(200,255,77,0.12);border-radius:999px;padding:3px 10px}
+.lb-score{font-size:26px}
+
+/* ── Continue with Google: big, same scale as the Play Now CTA ───────── */
+.hn-signin{max-width:440px;gap:14px}
+.hs-signin-prompt{font-family:var(--f-body);font-size:13px;font-weight:400;color:#9AA5C4;text-align:center}
+.sg-google-btn{width:100%;max-width:440px;min-height:64px;padding:18px 28px;border-radius:999px;background:#fff;color:#0B1020;gap:14px;font-family:var(--f-body);font-size:18px;font-weight:600;letter-spacing:0;box-shadow:0 0 40px -10px rgba(200,255,77,0.55),0 6px 20px rgba(0,0,0,0.35);transition:transform .15s,box-shadow .2s}
+.sg-google-btn svg{width:24px;height:24px}
+.hs-google-btn-primary{padding:18px 28px;font-size:18px}
+@media (hover:hover){.sg-google-btn:hover:not(:disabled){transform:translateY(-2px);box-shadow:0 0 48px -8px rgba(200,255,77,0.7),0 10px 28px rgba(0,0,0,0.4)}}
+.sg-google-btn:active:not(:disabled){transform:scale(.98)}
+.sg-skip{font-size:15px;padding:12px;color:#9AA5C4}
+.hs-signin-error{font-size:13px;color:#F87171;max-width:340px}
+.sg-error{font-size:13px;max-width:340px}
+@media (max-width:480px){.sg-google-btn{min-height:60px;font-size:17px}}
       `}</style>
 
       {(questions === null || !authReady || !fontsReady || !minSplashElapsed) && !loadError && (
@@ -2220,7 +2742,7 @@ button:disabled{cursor:not-allowed}
           <div className="hs-content hs-in">
             <div className="hs-logo-block">
               <div className="hs-ball-wrap">
-                <div className="hs-ball">🏏</div>
+                <LogoMark className="hs-ball" size={84} />
                 <div className="hs-ball-glow" />
               </div>
               <h1 className="hs-title">CRICKET<span>IQ</span></h1>
@@ -2234,7 +2756,7 @@ button:disabled{cursor:not-allowed}
           <div className="hs-content hs-in">
             <div className="hs-logo-block">
               <div className="hs-ball-wrap">
-                <div className="hs-ball">🏏</div>
+                <LogoMark className="hs-ball" size={84} />
               </div>
               <h1 className="hs-title">CRICKET<span>IQ</span></h1>
               <p className="hs-tagline">COULDN'T REACH THE QUESTION API</p>
@@ -2255,6 +2777,7 @@ button:disabled{cursor:not-allowed}
       {questions !== null && authReady && fontsReady && minSplashElapsed && screen === "home" && (
         <HomeScreen
           onStart={() => setShowPlayModeModal(true)}
+          onRooms={() => setScreen("room")}
           stats={stats}
           totalQuestions={questions.length}
           user={user}
@@ -2275,6 +2798,8 @@ button:disabled{cursor:not-allowed}
         <RoomScreen
           user={user}
           onExit={() => setScreen("home")}
+          onSolo={() => setScreen("quiz")}
+          onSignOut={() => signOut(auth)}
           onRequestStart={async (roomCode) => {
             // Host-only: writes the actual "start" to Firestore. Does NOT
             // navigate directly — every client, including this one, picks
