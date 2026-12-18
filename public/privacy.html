@@ -2,51 +2,136 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>Privacy Policy — CricketIQ</title>
+<meta name="description" content="How CricketIQ handles your data: Google sign-in, saved stats, leaderboards, rooms, ads and cookies." />
+<meta name="theme-color" content="#080B16" />
+<link rel="canonical" href="https://cricketiq.club/privacy.html" />
+<link rel="icon" href="/favicon.ico" sizes="48x48" />
+<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
 <style>
-  body { font-family: -apple-system, Segoe UI, Roboto, sans-serif; max-width: 700px; margin: 40px auto; padding: 0 20px; line-height: 1.6; color: #1a1a1a; }
-  h1 { font-size: 28px; } h2 { font-size: 20px; margin-top: 32px; }
-  a { color: #2563eb; }
-  .updated { color: #666; font-size: 14px; }
-  .back { display: inline-block; margin-bottom: 24px; font-size: 14px; }
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{background:#080B16;color:#F5F7FF;font-family:'Inter',system-ui,-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.65;min-height:100vh;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+a{color:#C8FF4D;text-decoration:none}
+a:hover{text-decoration:underline}
+.flood{position:absolute;left:0;right:0;top:0;height:520px;pointer-events:none;background:radial-gradient(ellipse 80% 60% at 50% -10%,rgba(200,255,77,.18),transparent 70%)}
+.bar{position:sticky;top:0;z-index:20;border-bottom:1px solid rgba(60,75,120,.6);background:rgba(8,11,22,.72);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);padding-top:env(safe-area-inset-top,0)}
+.bar-in{max-width:1100px;margin:0 auto;height:64px;padding:0 20px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.brand{display:flex;align-items:center;gap:10px;color:#F5F7FF}
+.brand:hover{text-decoration:none}
+.brand svg{border-radius:50%;box-shadow:0 0 24px -6px #C8FF4D;display:block}
+.word{font-family:'Anton',Impact,sans-serif;font-size:24px;letter-spacing:.05em;line-height:1}
+.word span{color:#C8FF4D}
+.nav{display:none;align-items:center;gap:6px}
+.nav a{padding:8px 14px;border-radius:999px;font-size:14px;font-weight:500;color:#9AA5C4}
+.nav a:hover{color:#F5F7FF;text-decoration:none}
+.nav a.on{background:#C8FF4D;color:#0B1020}
+.play{padding:9px 20px;border-radius:999px;border:1px solid rgba(200,255,77,.6);color:#C8FF4D;font-size:14px;font-weight:600;transition:background .2s,color .2s}
+.play:hover{background:#C8FF4D;color:#0B1020;text-decoration:none}
+@media(min-width:760px){.nav{display:flex}}
+.wrap{position:relative;z-index:1;max-width:760px;margin:0 auto;padding:44px 20px 40px}
+.wrap.wide{max-width:900px}
+.eyebrow{display:inline-block;padding:6px 16px;border-radius:999px;border:1px solid rgba(200,255,77,.4);background:rgba(200,255,77,.1);color:#C8FF4D;font-size:11px;font-weight:600;letter-spacing:3px;text-transform:uppercase}
+h1{font-family:'Anton',Impact,sans-serif;font-weight:400;font-size:clamp(44px,9vw,76px);line-height:1;letter-spacing:1.5px;margin-top:18px;text-transform:uppercase}
+h1 em{font-style:normal;color:#C8FF4D;text-shadow:0 0 36px rgba(200,255,77,.6)}
+.lede{margin-top:16px;font-size:17px;line-height:1.6;color:#9AA5C4;max-width:640px}
+.meta{margin-top:10px;font-size:13px;color:#6B7699}
+.card{margin-top:20px;padding:26px 26px;border-radius:22px;background:rgba(16,26,51,.78);border:1px solid rgba(43,55,88,.8);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.card h2{font-family:'Anton',Impact,sans-serif;font-weight:400;font-size:30px;letter-spacing:1px;line-height:1.1;text-transform:uppercase}
+.card h3{font-size:17px;font-weight:600;margin-top:22px;color:#F5F7FF}
+.card p{margin-top:12px;font-size:15.5px;color:#C3CBE3}
+.card p:first-of-type{margin-top:14px}
+.card ul{margin:12px 0 0 20px;color:#C3CBE3;font-size:15.5px}
+.card li{margin-top:8px}
+.card strong{color:#F5F7FF;font-weight:600}
+.tag{display:inline-block;margin-bottom:10px;padding:3px 11px;border-radius:999px;border:1px solid rgba(200,255,77,.45);background:#101A33;color:#C8FF4D;font-size:10px;font-weight:600;letter-spacing:1.6px;text-transform:uppercase}
+.toc{margin-top:26px;display:flex;flex-wrap:wrap;gap:8px}
+.toc a{padding:8px 16px;border-radius:999px;border:1px solid #2A3558;color:#9AA5C4;font-size:13px;font-weight:500}
+.toc a:hover{border-color:rgba(200,255,77,.7);color:#C8FF4D;text-decoration:none}
+.stats{margin-top:16px;display:grid;grid-template-columns:1fr;gap:12px}
+@media(min-width:640px){.stats{grid-template-columns:repeat(3,1fr)}}
+.stat{padding:20px 16px;border-radius:18px;background:rgba(8,11,22,.55);border:1px solid rgba(60,75,120,.8);text-align:center}
+.stat b{display:block;font-family:'Anton',Impact,sans-serif;font-weight:400;font-size:40px;line-height:1;color:#C8FF4D;letter-spacing:1px}
+.stat span{display:block;margin-top:10px;font-size:13.5px;line-height:1.5;color:#9AA5C4}
+.cta{margin-top:28px;padding:34px 24px;border-radius:24px;text-align:center;background:linear-gradient(135deg,rgba(200,255,77,.2),rgba(200,255,77,.04));border:1px solid rgba(200,255,77,.35)}
+.cta h2{font-family:'Anton',Impact,sans-serif;font-weight:400;font-size:34px;letter-spacing:1px;text-transform:uppercase}
+.cta p{margin-top:8px;color:#9AA5C4;font-size:15.5px}
+.btn{display:inline-flex;align-items:center;gap:10px;margin-top:20px;padding:15px 32px;border-radius:999px;background:#C8FF4D;color:#0B1020;font-family:'Anton',Impact,sans-serif;font-size:20px;letter-spacing:2px;box-shadow:0 0 40px -8px rgba(200,255,77,.6);transition:transform .2s}
+.btn:hover{transform:scale(1.03);text-decoration:none}
+.mail{display:inline-block;margin-top:14px;padding:12px 22px;border-radius:999px;border:1px solid rgba(200,255,77,.6);font-weight:600;font-size:15px}
+.mail:hover{background:#C8FF4D;color:#0B1020;text-decoration:none}
+.foot{position:relative;z-index:1;max-width:900px;margin:0 auto;padding:20px 20px calc(40px + env(safe-area-inset-bottom,0));text-align:center;border-top:1px solid rgba(60,75,120,.5);font-size:13px;color:#6B7699}
+.foot nav{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 14px;margin-bottom:10px}
+.foot nav a{color:#9AA5C4}
+.foot nav a:hover{color:#C8FF4D;text-decoration:none}
+.card[id]{scroll-margin-top:84px}
+@media(max-width:520px){.card{padding:22px 18px}.card h2{font-size:26px}.wrap{padding-top:32px}}
 </style>
 </head>
 <body>
+<div class="flood"></div>
+<header class="bar"><div class="bar-in">
+  <a class="brand" href="/" aria-label="CricketIQ home"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="34" height="34" aria-hidden="true"><circle cx="50" cy="50" r="50" fill="#C8FF4D"/><g transform="rotate(40 50 50)"><rect x="39" y="14" width="22" height="48" rx="6" fill="#E8913F"/><rect x="39" y="14" width="9" height="48" rx="4" fill="#F5B06A" opacity=".55"/><rect x="46" y="60" width="8" height="24" rx="3.5" fill="#0B1020"/><rect x="46" y="68" width="8" height="2.4" fill="#C8FF4D" opacity=".7"/><rect x="46" y="74" width="8" height="2.4" fill="#C8FF4D" opacity=".7"/></g><circle cx="73" cy="74" r="9.5" fill="#E5383B"/><path d="M66.6 70.5c4 1.6 8.8 1.6 12.8 0M66.6 77.5c4-1.6 8.8-1.6 12.8 0" stroke="#fff" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg><span class="word">CRICKET<span>IQ</span></span></a>
+  <nav class="nav" aria-label="Pages"><a href="/">Home</a><a href="/about.html">About</a><a href="/cricket-guide.html">Cricket guide</a><a href="/privacy.html" class=on>Privacy</a></nav>
+  <a class="play" href="/">Play now</a>
+</div></header>
+<main class="wrap">
 
-<a class="back" href="https://cricketiq.club/">← Back to CricketIQ</a>
+<span class="eyebrow">Legal</span>
+<h1>Privacy <em>Policy</em></h1>
+<p class="meta">Last updated: 18 December 2026</p>
+<p class="lede">CricketIQ ("we," "our," or "the app") is a cricket trivia game. This page explains what information we collect, how we use it, and the choices you have.</p>
 
-<h1>Privacy Policy</h1>
-<p class="updated">Last updated: [DATE]</p>
-
-<p>CricketIQ ("we," "our," or "the app") is a cricket trivia game. This page explains what information we collect, how we use it, and the choices you have.</p>
-
-<h2>Information We Collect</h2>
-<p><strong>If you sign in with Google:</strong> we receive your name, email address, and profile photo from your Google account, via Firebase Authentication (a Google service). This is used only to recognize you as a returning player.</p>
-<p><strong>If you don't sign in:</strong> we store a small amount of data locally in your browser (which questions you've already answered correctly) so you don't see repeats. This stays on your device and is never sent to us.</p>
+<section class="card">
+<h2>Information we collect</h2>
+<p><strong>If you sign in with Google:</strong> we receive your name, email address, and profile photo from your Google account, via Firebase Authentication (a Google service). We use them to recognize you as a returning player.</p>
+<p><strong>Your stats and leaderboard entry:</strong> when you are signed in, your match results (such as score, correct and wrong answers, streaks and badges) are saved to your account so they follow you across devices. Your Google display name, profile photo and points are shown on the public leaderboards (Today, This week, All time). You can delete your stats, and remove yourself from the leaderboards, with "Reset my stats" on the Your stats page.</p>
+<p><strong>Rooms:</strong> if you play in a multiplayer room, the name you enter and your answers in that room are visible to the other players in it.</p>
+<p><strong>If you don't sign in:</strong> we store a small amount of data locally in your browser (such as which questions you've already answered correctly) so you don't see repeats. This stays on your device and is not sent to us.</p>
 <p>We do not collect payment information, and we do not sell any personal information to third parties.</p>
+</section>
 
-<h2>Third-Party Services We Use</h2>
+<section class="card">
+<h2>Third-party services we use</h2>
 <ul>
-  <li><strong>Google Firebase</strong> — for Google Sign-In</li>
-  <li><strong>Google AdSense</strong> — to display ads that support the app. Google may use cookies and similar technologies to serve ads based on your prior visits to this or other websites. You can learn more about how Google uses this data and manage your ad preferences at <a href="https://adssettings.google.com" target="_blank" rel="noopener">adssettings.google.com</a>, and read Google's policies at <a href="https://policies.google.com/technologies/partner-sites" target="_blank" rel="noopener">policies.google.com/technologies/partner-sites</a>.</li>
-  <li><strong>Render</strong> and <strong>Cloudflare</strong> — infrastructure providers that host our backend and frontend respectively. Standard technical logs (like IP address and request timing) may pass through their systems as part of normal web hosting.</li>
+  <li><strong>Google Firebase</strong>: Google Sign-In and the database that stores your stats, leaderboard entries and room data.</li>
+  <li><strong>Google AdSense</strong>: displays ads that support the app. Google may use cookies and similar technologies to serve ads based on your prior visits to this or other websites. You can learn more about how Google uses this data and manage your ad preferences at <a href="https://adssettings.google.com" target="_blank" rel="noopener">adssettings.google.com</a>, and read Google's policies at <a href="https://policies.google.com/technologies/partner-sites" target="_blank" rel="noopener">policies.google.com/technologies/partner-sites</a>.</li>
+  <li><strong>Render</strong> and <strong>Cloudflare</strong>: infrastructure providers that host our backend and frontend respectively. Standard technical logs (like IP address and request timing) may pass through their systems as part of normal web hosting.</li>
 </ul>
+</section>
 
+<section class="card">
 <h2>Cookies</h2>
 <p>This site uses cookies primarily via Google AdSense, for ad delivery and measurement. You can disable cookies in your browser settings, though this may affect ad personalization, not core gameplay.</p>
+</section>
 
-<h2>Children's Privacy</h2>
+<section class="card">
+<h2>Children's privacy</h2>
 <p>CricketIQ is not directed at children under 13, and we do not knowingly collect personal information from children under 13.</p>
+</section>
 
-<h2>Your Choices</h2>
-<p>You can sign out of your Google account within the app at any time. You can also clear your browser's local storage for this site to remove locally-stored gameplay data.</p>
+<section class="card">
+<h2>Your choices</h2>
+<p>You can sign out of your Google account within the app at any time. You can delete your saved stats and leave the leaderboards from the Your stats page. You can also clear your browser's local storage for this site to remove locally stored gameplay data.</p>
+</section>
 
-<h2>Changes to This Policy</h2>
+<section class="card">
+<h2>Changes to this policy</h2>
 <p>We may update this policy occasionally. Changes will be posted on this page with an updated date above.</p>
+</section>
 
+<section class="card">
 <h2>Contact</h2>
-<p>Questions about this policy can be sent to: <strong>[YOUR EMAIL]</strong></p>
+<p>Questions about this policy can be sent to:</p>
+<a class="mail" href="mailto:agrawal.ashish94@gmail.com">agrawal.ashish94@gmail.com</a>
+</section>
 
+</main>
+<footer class="foot"><nav aria-label="Footer"><a href="/">Home</a><a href="/about.html">About</a><a href="/cricket-guide.html">Cricket guide</a><a href="/privacy.html">Privacy</a></nav>CricketIQ · Free cricket trivia · Not affiliated with the ICC, BCCI or any cricket board</footer>
 </body>
 </html>

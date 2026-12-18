@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>The Cricket Guide — CricketIQ</title>
+<meta name="description" content="A guide to cricket's formats, history, and records: Test cricket, ODIs, T20s, and women's cricket explained, plus the numbers every fan should know." />
+<meta name="theme-color" content="#080B16" />
+<link rel="canonical" href="https://cricketiq.club/cricket-guide.html" />
+<link rel="icon" href="/favicon.ico" sizes="48x48" />
+<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{background:#080B16;color:#F5F7FF;font-family:'Inter',system-ui,-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.65;min-height:100vh;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+a{color:#C8FF4D;text-decoration:none}
+a:hover{text-decoration:underline}
+.flood{position:absolute;left:0;right:0;top:0;height:520px;pointer-events:none;background:radial-gradient(ellipse 80% 60% at 50% -10%,rgba(200,255,77,.18),transparent 70%)}
+.bar{position:sticky;top:0;z-index:20;border-bottom:1px solid rgba(60,75,120,.6);background:rgba(8,11,22,.72);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);padding-top:env(safe-area-inset-top,0)}
+.bar-in{max-width:1100px;margin:0 auto;height:64px;padding:0 20px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.brand{display:flex;align-items:center;gap:10px;color:#F5F7FF}
+.brand:hover{text-decoration:none}
+.brand svg{border-radius:50%;box-shadow:0 0 24px -6px #C8FF4D;display:block}
+.word{font-family:'Anton',Impact,sans-serif;font-size:24px;letter-spacing:.05em;line-height:1}
+.word span{color:#C8FF4D}
+.nav{display:none;align-items:center;gap:6px}
+.nav a{padding:8px 14px;border-radius:999px;font-size:14px;font-weight:500;color:#9AA5C4}
+.nav a:hover{color:#F5F7FF;text-decoration:none}
+.nav a.on{background:#C8FF4D;color:#0B1020}
+.play{padding:9px 20px;border-radius:999px;border:1px solid rgba(200,255,77,.6);color:#C8FF4D;font-size:14px;font-weight:600;transition:background .2s,color .2s}
+.play:hover{background:#C8FF4D;color:#0B1020;text-decoration:none}
+@media(min-width:760px){.nav{display:flex}}
+.wrap{position:relative;z-index:1;max-width:760px;margin:0 auto;padding:44px 20px 40px}
+.wrap.wide{max-width:900px}
+.eyebrow{display:inline-block;padding:6px 16px;border-radius:999px;border:1px solid rgba(200,255,77,.4);background:rgba(200,255,77,.1);color:#C8FF4D;font-size:11px;font-weight:600;letter-spacing:3px;text-transform:uppercase}
+h1{font-family:'Anton',Impact,sans-serif;font-weight:400;font-size:clamp(44px,9vw,76px);line-height:1;letter-spacing:1.5px;margin-top:18px;text-transform:uppercase}
+h1 em{font-style:normal;color:#C8FF4D;text-shadow:0 0 36px rgba(200,255,77,.6)}
+.lede{margin-top:16px;font-size:17px;line-height:1.6;color:#9AA5C4;max-width:640px}
+.meta{margin-top:10px;font-size:13px;color:#6B7699}
+.card{margin-top:20px;padding:26px 26px;border-radius:22px;background:rgba(16,26,51,.78);border:1px solid rgba(43,55,88,.8);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.card h2{font-family:'Anton',Impact,sans-serif;font-weight:400;font-size:30px;letter-spacing:1px;line-height:1.1;text-transform:uppercase}
+.card h3{font-size:17px;font-weight:600;margin-top:22px;color:#F5F7FF}
+.card p{margin-top:12px;font-size:15.5px;color:#C3CBE3}
+.card p:first-of-type{margin-top:14px}
+.card ul{margin:12px 0 0 20px;color:#C3CBE3;font-size:15.5px}
+.card li{margin-top:8px}
+.card strong{color:#F5F7FF;font-weight:600}
+.tag{display:inline-block;margin-bottom:10px;padding:3px 11px;border-radius:999px;border:1px solid rgba(200,255,77,.45);background:#101A33;color:#C8FF4D;font-size:10px;font-weight:600;letter-spacing:1.6px;text-transform:uppercase}
+.toc{margin-top:26px;display:flex;flex-wrap:wrap;gap:8px}
+.toc a{padding:8px 16px;border-radius:999px;border:1px solid #2A3558;color:#9AA5C4;font-size:13px;font-weight:500}
+.toc a:hover{border-color:rgba(200,255,77,.7);color:#C8FF4D;text-decoration:none}
+.stats{margin-top:16px;display:grid;grid-template-columns:1fr;gap:12px}
+@media(min-width:640px){.stats{grid-template-columns:repeat(3,1fr)}}
+.stat{padding:20px 16px;border-radius:18px;background:rgba(8,11,22,.55);border:1px solid rgba(60,75,120,.8);text-align:center}
+.stat b{display:block;font-family:'Anton',Impact,sans-serif;font-weight:400;font-size:40px;line-height:1;color:#C8FF4D;letter-spacing:1px}
+.stat span{display:block;margin-top:10px;font-size:13.5px;line-height:1.5;color:#9AA5C4}
+.cta{margin-top:28px;padding:34px 24px;border-radius:24px;text-align:center;background:linear-gradient(135deg,rgba(200,255,77,.2),rgba(200,255,77,.04));border:1px solid rgba(200,255,77,.35)}
+.cta h2{font-family:'Anton',Impact,sans-serif;font-weight:400;font-size:34px;letter-spacing:1px;text-transform:uppercase}
+.cta p{margin-top:8px;color:#9AA5C4;font-size:15.5px}
+.btn{display:inline-flex;align-items:center;gap:10px;margin-top:20px;padding:15px 32px;border-radius:999px;background:#C8FF4D;color:#0B1020;font-family:'Anton',Impact,sans-serif;font-size:20px;letter-spacing:2px;box-shadow:0 0 40px -8px rgba(200,255,77,.6);transition:transform .2s}
+.btn:hover{transform:scale(1.03);text-decoration:none}
+.mail{display:inline-block;margin-top:14px;padding:12px 22px;border-radius:999px;border:1px solid rgba(200,255,77,.6);font-weight:600;font-size:15px}
+.mail:hover{background:#C8FF4D;color:#0B1020;text-decoration:none}
+.foot{position:relative;z-index:1;max-width:900px;margin:0 auto;padding:20px 20px calc(40px + env(safe-area-inset-bottom,0));text-align:center;border-top:1px solid rgba(60,75,120,.5);font-size:13px;color:#6B7699}
+.foot nav{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 14px;margin-bottom:10px}
+.foot nav a{color:#9AA5C4}
+.foot nav a:hover{color:#C8FF4D;text-decoration:none}
+.card[id]{scroll-margin-top:84px}
+@media(max-width:520px){.card{padding:22px 18px}.card h2{font-size:26px}.wrap{padding-top:32px}}
+</style>
+</head>
+<body>
+<div class="flood"></div>
+<header class="bar"><div class="bar-in">
+  <a class="brand" href="/" aria-label="CricketIQ home"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="34" height="34" aria-hidden="true"><circle cx="50" cy="50" r="50" fill="#C8FF4D"/><g transform="rotate(40 50 50)"><rect x="39" y="14" width="22" height="48" rx="6" fill="#E8913F"/><rect x="39" y="14" width="9" height="48" rx="4" fill="#F5B06A" opacity=".55"/><rect x="46" y="60" width="8" height="24" rx="3.5" fill="#0B1020"/><rect x="46" y="68" width="8" height="2.4" fill="#C8FF4D" opacity=".7"/><rect x="46" y="74" width="8" height="2.4" fill="#C8FF4D" opacity=".7"/></g><circle cx="73" cy="74" r="9.5" fill="#E5383B"/><path d="M66.6 70.5c4 1.6 8.8 1.6 12.8 0M66.6 77.5c4-1.6 8.8-1.6 12.8 0" stroke="#fff" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg><span class="word">CRICKET<span>IQ</span></span></a>
+  <nav class="nav" aria-label="Pages"><a href="/">Home</a><a href="/about.html">About</a><a href="/cricket-guide.html" class=on>Cricket guide</a><a href="/privacy.html">Privacy</a></nav>
+  <a class="play" href="/">Play now</a>
+</div></header>
+<main class="wrap wide">
+
+<span class="eyebrow">The Cricket Guide</span>
+<h1>How the game <em>actually works</em></h1>
+<p class="lede">Cricket is one of the few sports played seriously in three fundamentally different formats, each with its own rhythm, skills, and demands. If you've ever wondered why a Test match can run five days and end in a draw, or how T20 turned batting into a different sport altogether, this is a plain guide to how the game actually works, and some of the numbers that make it worth following.</p>
+
+<div class="toc">
+  <a href="#test">Test cricket</a><a href="#odi">ODIs</a><a href="#t20">T20</a><a href="#women">Women's cricket</a><a href="#numbers">Key numbers</a>
+</div>
+
+<section class="card" id="test">
+<span class="tag">5 days · 2 innings</span>
+<h2>Test cricket: the original format</h2>
+<p>Test cricket is the oldest and longest form of the game, played over five days with two innings per side. The first-ever Test match was played between England and Australia in Melbourne in 1877, making it, by a wide margin, the oldest format in international sport still played at its original length.</p>
+<p>What makes Test cricket distinct isn't just its duration: a result isn't guaranteed. A match can end in a draw if neither team manages to bowl the other out twice within five days, a possibility that doesn't exist in almost any other sport. This is also why Test cricket rewards patience as much as skill: a batter might spend an entire day building an innings, and a bowling side might need to out-think a batting lineup over dozens of overs rather than force a mistake in the moment.</p>
+<p>The pinnacle of Test cricket is the Ashes, the England-Australia rivalry that dates back to 1882, alongside the World Test Championship, introduced in 2019 to give the format a proper global structure and a genuine world champion.</p>
+<h3>Why day 4 and 5 pitches matter</h3>
+<p>A Test pitch changes character as the match wears on. Early on, it typically favors batters, with even bounce and predictable pace. By days four and five, wear and cracks usually make the surface unpredictable, often turning sharply for spin bowlers. This is why some of cricket's greatest fourth-innings chases and collapses happen on the final day, and why pitch conditions are as much a talking point among fans as the players themselves.</p>
+</section>
+
+<section class="card" id="odi">
+<span class="tag">50 overs a side</span>
+<h2>One Day Internationals: cricket finds its middle ground</h2>
+<p>ODIs compress the game into a single innings of 50 overs per side, a format that didn't exist at all until 1971, when a Test match between England and Australia was abandoned to rain and organizers arranged a one-off 40-over match to salvage the day. It proved popular enough that the format stuck.</p>
+<p>The Cricket World Cup, first held in 1975, remains the format's showcase event and one of the most-watched tournaments in world sport. ODIs introduced fielding restrictions (powerplays), a designated number of overs per bowler, and, eventually, the idea that a chase could be won or lost on required run rate alone, a concept that barely existed in the Test era.</p>
+<p>The 2019 World Cup final between England and New Zealand is often cited as the single most dramatic match the format has produced: level after 50 overs, level again after a Super Over, decided only on a boundary-count tiebreaker.</p>
+</section>
+
+<section class="card" id="t20">
+<span class="tag">20 overs a side</span>
+<h2>T20: cricket's modern revolution</h2>
+<p>Twenty20 cricket, 20 overs per side and roughly a three-hour match, is the youngest format, with the first official T20 international played in 2005. It didn't just shorten the game; it changed what skill in cricket even means. Shots that were considered high-risk novelties in longer formats (the reverse sweep, the scoop over the keeper's head) became standard tools, and a genuinely new specialism emerged: the death-overs bowler, tasked with defending a handful of runs in the match's final minutes under maximum pressure.</p>
+<p>The Indian Premier League, launched in 2008, turned T20 into a global business as much as a sport, assembling players from every cricket-playing nation onto city-based franchises and becoming, by some measures, the second-most-valuable sports league in the world by per-match value. The format's biggest international stage is the T20 World Cup, held roughly every two years since its debut in 2007.</p>
+</section>
+
+<section class="card" id="women">
+<span class="tag">Since 1934</span>
+<h2>Women's cricket: a rapidly growing game</h2>
+<p>Women's international cricket has a longer history than most fans realize: the first women's Test was played in 1934, between England and Australia. For decades it existed largely outside the sport's commercial spotlight, but that's changed sharply in the last decade.</p>
+<p>The Women's Premier League, launched in India in 2023, and the growth of women's T20 leagues across Australia, England, and the Caribbean have brought professional contracts, television audiences, and genuine stardom to the women's game at a scale that didn't exist a generation ago. The 2017 Women's World Cup final at Lord's, with England beating India in front of a sold-out crowd, is widely credited as a turning point in the format's visibility.</p>
+</section>
+
+<section class="card" id="numbers">
+<span class="tag">Know these</span>
+<h2>Numbers every fan should know</h2>
+<p>A few figures come up again and again in cricket conversation, and they're worth having a real sense of:</p>
+<div class="stats">
+  <div class="stat"><b>400*</b><span>The highest individual score in Test history, by Brian Lara in 2004. It has stood for two decades in a format where scoring is genuinely difficult to sustain.</span></div>
+  <div class="stat"><b>800</b><span>Muttiah Muralitharan's Test wicket tally, the most in the format's history, and so far ahead of the rest of the field that it may never be threatened.</span></div>
+  <div class="stat"><b>10 / 10</b><span>All ten wickets in an innings: achieved by only two bowlers in Test history (Jim Laker in 1956, Anil Kumble in 1999). It needs skill, plus a pitch and a day where everything breaks one bowler's way.</span></div>
+</div>
+</section>
+
+<section class="cta">
+<h2>Think you actually know this stuff?</h2>
+<p>Put it to the test. 3 lives, 2 lifelines, endless questions.</p>
+<a class="btn" href="/">Play CricketIQ</a>
+</section>
+
+</main>
+<footer class="foot"><nav aria-label="Footer"><a href="/">Home</a><a href="/about.html">About</a><a href="/cricket-guide.html">Cricket guide</a><a href="/privacy.html">Privacy</a></nav>CricketIQ · Free cricket trivia · Not affiliated with the ICC, BCCI or any cricket board</footer>
+</body>
+</html>

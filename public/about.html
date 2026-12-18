@@ -1,28 +1,119 @@
-<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01//EN" "http://www.w3.org/TR/html4/strict.dtd">
-<html>
+<!doctype html>
+<html lang="en">
 <head>
-  <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
-  <meta http-equiv="Content-Style-Type" content="text/css">
-  <title></title>
-  <meta name="Generator" content="Cocoa HTML Writer">
-  <meta name="CocoaVersion" content="2685.6">
-  <style type="text/css">
-    p.p2 {margin: 0.0px 0.0px 12.0px 0.0px; font: 12.0px 'Helvetica Neue'; color: #141414; -webkit-text-stroke: #141414}
-    p.p4 {margin: 0.0px 0.0px 12.0px 0.0px; font: 12.0px 'Helvetica Neue'; color: #1d48e6; -webkit-text-stroke: #1d48e6}
-    span.s1 {font-kerning: none}
-    span.s2 {text-decoration: underline ; font-kerning: none}
-  </style>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>About — CricketIQ</title>
+<meta name="description" content="CricketIQ is a cricket trivia game covering Tests, ODIs, T20s, records and legends. Built by Ashish for cricket fans." />
+<meta name="theme-color" content="#080B16" />
+<link rel="canonical" href="https://cricketiq.club/about.html" />
+<link rel="icon" href="/favicon.ico" sizes="48x48" />
+<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{background:#080B16;color:#F5F7FF;font-family:'Inter',system-ui,-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.65;min-height:100vh;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+a{color:#C8FF4D;text-decoration:none}
+a:hover{text-decoration:underline}
+.flood{position:absolute;left:0;right:0;top:0;height:520px;pointer-events:none;background:radial-gradient(ellipse 80% 60% at 50% -10%,rgba(200,255,77,.18),transparent 70%)}
+.bar{position:sticky;top:0;z-index:20;border-bottom:1px solid rgba(60,75,120,.6);background:rgba(8,11,22,.72);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);padding-top:env(safe-area-inset-top,0)}
+.bar-in{max-width:1100px;margin:0 auto;height:64px;padding:0 20px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.brand{display:flex;align-items:center;gap:10px;color:#F5F7FF}
+.brand:hover{text-decoration:none}
+.brand svg{border-radius:50%;box-shadow:0 0 24px -6px #C8FF4D;display:block}
+.word{font-family:'Anton',Impact,sans-serif;font-size:24px;letter-spacing:.05em;line-height:1}
+.word span{color:#C8FF4D}
+.nav{display:none;align-items:center;gap:6px}
+.nav a{padding:8px 14px;border-radius:999px;font-size:14px;font-weight:500;color:#9AA5C4}
+.nav a:hover{color:#F5F7FF;text-decoration:none}
+.nav a.on{background:#C8FF4D;color:#0B1020}
+.play{padding:9px 20px;border-radius:999px;border:1px solid rgba(200,255,77,.6);color:#C8FF4D;font-size:14px;font-weight:600;transition:background .2s,color .2s}
+.play:hover{background:#C8FF4D;color:#0B1020;text-decoration:none}
+@media(min-width:760px){.nav{display:flex}}
+.wrap{position:relative;z-index:1;max-width:760px;margin:0 auto;padding:44px 20px 40px}
+.wrap.wide{max-width:900px}
+.eyebrow{display:inline-block;padding:6px 16px;border-radius:999px;border:1px solid rgba(200,255,77,.4);background:rgba(200,255,77,.1);color:#C8FF4D;font-size:11px;font-weight:600;letter-spacing:3px;text-transform:uppercase}
+h1{font-family:'Anton',Impact,sans-serif;font-weight:400;font-size:clamp(44px,9vw,76px);line-height:1;letter-spacing:1.5px;margin-top:18px;text-transform:uppercase}
+h1 em{font-style:normal;color:#C8FF4D;text-shadow:0 0 36px rgba(200,255,77,.6)}
+.lede{margin-top:16px;font-size:17px;line-height:1.6;color:#9AA5C4;max-width:640px}
+.meta{margin-top:10px;font-size:13px;color:#6B7699}
+.card{margin-top:20px;padding:26px 26px;border-radius:22px;background:rgba(16,26,51,.78);border:1px solid rgba(43,55,88,.8);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.card h2{font-family:'Anton',Impact,sans-serif;font-weight:400;font-size:30px;letter-spacing:1px;line-height:1.1;text-transform:uppercase}
+.card h3{font-size:17px;font-weight:600;margin-top:22px;color:#F5F7FF}
+.card p{margin-top:12px;font-size:15.5px;color:#C3CBE3}
+.card p:first-of-type{margin-top:14px}
+.card ul{margin:12px 0 0 20px;color:#C3CBE3;font-size:15.5px}
+.card li{margin-top:8px}
+.card strong{color:#F5F7FF;font-weight:600}
+.tag{display:inline-block;margin-bottom:10px;padding:3px 11px;border-radius:999px;border:1px solid rgba(200,255,77,.45);background:#101A33;color:#C8FF4D;font-size:10px;font-weight:600;letter-spacing:1.6px;text-transform:uppercase}
+.toc{margin-top:26px;display:flex;flex-wrap:wrap;gap:8px}
+.toc a{padding:8px 16px;border-radius:999px;border:1px solid #2A3558;color:#9AA5C4;font-size:13px;font-weight:500}
+.toc a:hover{border-color:rgba(200,255,77,.7);color:#C8FF4D;text-decoration:none}
+.stats{margin-top:16px;display:grid;grid-template-columns:1fr;gap:12px}
+@media(min-width:640px){.stats{grid-template-columns:repeat(3,1fr)}}
+.stat{padding:20px 16px;border-radius:18px;background:rgba(8,11,22,.55);border:1px solid rgba(60,75,120,.8);text-align:center}
+.stat b{display:block;font-family:'Anton',Impact,sans-serif;font-weight:400;font-size:40px;line-height:1;color:#C8FF4D;letter-spacing:1px}
+.stat span{display:block;margin-top:10px;font-size:13.5px;line-height:1.5;color:#9AA5C4}
+.cta{margin-top:28px;padding:34px 24px;border-radius:24px;text-align:center;background:linear-gradient(135deg,rgba(200,255,77,.2),rgba(200,255,77,.04));border:1px solid rgba(200,255,77,.35)}
+.cta h2{font-family:'Anton',Impact,sans-serif;font-weight:400;font-size:34px;letter-spacing:1px;text-transform:uppercase}
+.cta p{margin-top:8px;color:#9AA5C4;font-size:15.5px}
+.btn{display:inline-flex;align-items:center;gap:10px;margin-top:20px;padding:15px 32px;border-radius:999px;background:#C8FF4D;color:#0B1020;font-family:'Anton',Impact,sans-serif;font-size:20px;letter-spacing:2px;box-shadow:0 0 40px -8px rgba(200,255,77,.6);transition:transform .2s}
+.btn:hover{transform:scale(1.03);text-decoration:none}
+.mail{display:inline-block;margin-top:14px;padding:12px 22px;border-radius:999px;border:1px solid rgba(200,255,77,.6);font-weight:600;font-size:15px}
+.mail:hover{background:#C8FF4D;color:#0B1020;text-decoration:none}
+.foot{position:relative;z-index:1;max-width:900px;margin:0 auto;padding:20px 20px calc(40px + env(safe-area-inset-bottom,0));text-align:center;border-top:1px solid rgba(60,75,120,.5);font-size:13px;color:#6B7699}
+.foot nav{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 14px;margin-bottom:10px}
+.foot nav a{color:#9AA5C4}
+.foot nav a:hover{color:#C8FF4D;text-decoration:none}
+.card[id]{scroll-margin-top:84px}
+@media(max-width:520px){.card{padding:22px 18px}.card h2{font-size:26px}.wrap{padding-top:32px}}
+</style>
 </head>
 <body>
-<h1 style="margin: 0.0px 0.0px 18.8px 0.0px; font: 28.0px 'Helvetica Neue'; color: #141414; -webkit-text-stroke: #141414"><span class="s1"><b>About CricketIQ</b></span></h1>
-<p class="p2"><span class="s1">CricketIQ is a free cricket trivia game covering every format of the sport — Test, ODI, and T20 — along with men's and women's cricket, historic records, legendary players, grounds, and rules. It's built for cricket fans who want a quick, sharp way to test how much they actually know about the game.</span></p>
-<h2 style="margin: 0.0px 0.0px 16.6px 0.0px; font: 20.0px 'Helvetica Neue'; color: #141414; -webkit-text-stroke: #141414"><span class="s1"><b>What's in the game</b></span></h2>
-<p class="p2"><span class="s1">1,000 questions across more than 20 categories, from cricketing history and iconic matches to modern-day records and franchise leagues. Questions are served fresh each round, and the game keeps track of what you've already answered correctly so you don't see repeats.</span></p>
-<h2 style="margin: 0.0px 0.0px 16.6px 0.0px; font: 20.0px 'Helvetica Neue'; color: #141414; -webkit-text-stroke: #141414"><span class="s1"><b>Who's behind it</b></span></h2>
-<p class="p2"><span class="s1">CricketIQ is built and maintained by an independent developer as a passion project for the cricket community. It isn't affiliated with the ICC, BCCI, or any official cricket board.</span></p>
-<h2 style="margin: 0.0px 0.0px 16.6px 0.0px; font: 20.0px 'Helvetica Neue'; color: #141414; -webkit-text-stroke: #141414"><span class="s1"><b>Contact</b></span></h2>
-<p class="p2"><span class="s1">Questions, feedback, or bug reports are welcome at: <b>[YOUR EMAIL]</b><b></b></span></p>
-<h2 style="margin: 0.0px 0.0px 16.6px 0.0px; font: 20.0px 'Helvetica Neue'; color: #141414; -webkit-text-stroke: #141414"><span class="s1"><b>Other pages</b></span></h2>
-<p class="p4"><span class="s2"><a href="file:///privacy.html">Privacy Policy</a></span></p>
+<div class="flood"></div>
+<header class="bar"><div class="bar-in">
+  <a class="brand" href="/" aria-label="CricketIQ home"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="34" height="34" aria-hidden="true"><circle cx="50" cy="50" r="50" fill="#C8FF4D"/><g transform="rotate(40 50 50)"><rect x="39" y="14" width="22" height="48" rx="6" fill="#E8913F"/><rect x="39" y="14" width="9" height="48" rx="4" fill="#F5B06A" opacity=".55"/><rect x="46" y="60" width="8" height="24" rx="3.5" fill="#0B1020"/><rect x="46" y="68" width="8" height="2.4" fill="#C8FF4D" opacity=".7"/><rect x="46" y="74" width="8" height="2.4" fill="#C8FF4D" opacity=".7"/></g><circle cx="73" cy="74" r="9.5" fill="#E5383B"/><path d="M66.6 70.5c4 1.6 8.8 1.6 12.8 0M66.6 77.5c4-1.6 8.8-1.6 12.8 0" stroke="#fff" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg><span class="word">CRICKET<span>IQ</span></span></a>
+  <nav class="nav" aria-label="Pages"><a href="/">Home</a><a href="/about.html" class=on>About</a><a href="/cricket-guide.html">Cricket guide</a><a href="/privacy.html">Privacy</a></nav>
+  <a class="play" href="/">Play now</a>
+</div></header>
+<main class="wrap">
+
+<span class="eyebrow">About</span>
+<h1>About <em>CricketIQ</em></h1>
+<p class="lede">A cricket trivia game for fans who want a quick, sharp way to test how much they actually know about the game.</p>
+
+<section class="card">
+<h2>What it is</h2>
+<p>CricketIQ is a cricket trivia game covering every format of the sport: Test, ODI, and T20. It also covers men's and women's cricket, historic records, legendary players, grounds, and rules.</p>
+</section>
+
+<section class="card">
+<h2>What's in the game</h2>
+<p>1,000 questions across more than 20 categories, from cricketing history and iconic matches to modern-day records and franchise leagues. Questions are served fresh each round, and the game keeps track of what you've already answered correctly so you don't see repeats.</p>
+<p>Play a solo innings with 3 lives and two lifelines (50:50 and Skip), or take on friends in a live room. Sign in with Google to save your stats and appear on the leaderboards.</p>
+</section>
+
+<section class="card">
+<h2>Who's behind it</h2>
+<p>CricketIQ is built and maintained by Ashish as a passion project for the cricket community. It isn't affiliated with the ICC, BCCI, or any official cricket board.</p>
+</section>
+
+<section class="card">
+<h2>Contact</h2>
+<p>Questions, feedback, or bug reports are welcome.</p>
+<a class="mail" href="mailto:agrawal.ashish94@gmail.com">agrawal.ashish94@gmail.com</a>
+</section>
+
+<section class="card">
+<h2>Read more</h2>
+<p><a href="/cricket-guide.html">The Cricket Guide</a> explains the formats, history and records. The <a href="/privacy.html">Privacy Policy</a> explains what data we use.</p>
+</section>
+
+</main>
+<footer class="foot"><nav aria-label="Footer"><a href="/">Home</a><a href="/about.html">About</a><a href="/cricket-guide.html">Cricket guide</a><a href="/privacy.html">Privacy</a></nav>CricketIQ · Cricket trivia · Not affiliated with the ICC, BCCI or any cricket board</footer>
 </body>
 </html>
