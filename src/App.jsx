@@ -778,9 +778,24 @@ function RanksScreen({ user, authReady, onHub, onRooms, onProfile, onPlay, onSig
   const [slow, setSlow] = useState(false);
   const [now, setNow] = useState(Date.now());
   const [signInStatus, setSignInStatus] = useState("idle");
+  const [copied, setCopied] = useState(false);
   const boardsRef = useRef({});
   const reqRef = useRef({});
   const uidRef = useRef(user ? user.uid : null);
+  const canNativeShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
+  const SHARE_URL = "https://cricketiq.club";
+  const SHARE_TEXT = "I'm playing CricketIQ, the cricket trivia game. Think you can beat my score? Join the leaderboard:";
+  const copyLink = async () => {
+    try { await navigator.clipboard.writeText(SHARE_URL); }
+    catch (e) {
+      try { const t = document.createElement("textarea"); t.value = SHARE_URL; document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove(); } catch (e2) {}
+    }
+    setCopied(true); setTimeout(() => setCopied(false), 2200);
+  };
+  const shareLink = async () => {
+    try { await navigator.share({ title: "CricketIQ", text: SHARE_TEXT, url: SHARE_URL }); }
+    catch (e) { /* cancelled */ }
+  };
 
   const load = useCallback(async (sc) => {
     const id = (reqRef.current[sc] || 0) + 1;
@@ -852,9 +867,8 @@ function RanksScreen({ user, authReady, onHub, onRooms, onProfile, onPlay, onSig
 
   let hint = null;
   if (data && total === 0) hint = { title: emptyCopy[0], body: emptyCopy[1] };
-  else if (data && total === 1 && entries[0] && entries[0].isMe) hint = { title: "You're first on the board.", body: "Nobody to beat yet. Challenge a friend to a room and make it a race.", action: { label: "CREATE A ROOM", fn: onRooms } };
-  else if (data && total === 1 && entries[0]) hint = { title: `${entries[0].name} is out in front.`, body: "Play a match and take the top spot." };
-  else if (data && total === 2) hint = { title: "The podium has room.", body: "One spot is still open for the next player who scores." };
+  else if (data && total === 1 && entries[0] && !entries[0].isMe && user) hint = { title: `${entries[0].name} is out in front.`, body: "Play a match and take the top spot." };
+  else if (data && total === 2 && !me) hint = { title: "The podium has room.", body: "One spot is still open for the next player who scores." };
 
   let gapLine = null;
   if (me && data) {
@@ -933,6 +947,17 @@ function RanksScreen({ user, authReady, onHub, onRooms, onProfile, onPlay, onSig
                     <span className="rk-row-pts">{e.points}</span>
                   </div>
                 ))}
+              </div>
+            )}
+
+            {user && me && data && (
+              <div className="rk-invite rk-reveal">
+                <p className="rk-invite-title">Bring your friends.</p>
+                <p className="rk-invite-body">Share <strong>cricketiq.club</strong> and see who really knows their cricket. Every friend who plays joins this board.</p>
+                <div className="rk-invite-btns">
+                  {canNativeShare && <button className="rk-btn" onClick={shareLink}>SHARE WITH FRIENDS</button>}
+                  <button className={canNativeShare ? "rk-link rk-invite-copy" : "rk-btn"} onClick={copyLink}>{copied ? "LINK COPIED ✓" : "COPY LINK"}</button>
+                </div>
               </div>
             )}
 
@@ -3717,6 +3742,13 @@ html,body{background:#080B16!important;min-height:100%;height:auto!important}
 /* ── Quiz: HUD (hearts, lifelines, points) stays pinned under the status bar ── */
 .qs-root{overflow:visible;overflow:clip}
 .qs-topbar{position:sticky;top:0;z-index:40;margin:calc(-20px - env(safe-area-inset-top,0px)) calc(-16px - env(safe-area-inset-right,0px)) -4px calc(-16px - env(safe-area-inset-left,0px));padding:calc(20px + env(safe-area-inset-top,0px)) calc(16px + env(safe-area-inset-right,0px)) 10px calc(16px + env(safe-area-inset-left,0px));background:rgba(8,11,22,0.9);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-bottom:1px solid rgba(60,75,120,0.5)}
+
+.rk-invite{margin-top:20px;padding:26px 22px;border-radius:22px;text-align:center;background:linear-gradient(135deg,rgba(200,255,77,.18),rgba(200,255,77,.04));border:1px solid rgba(200,255,77,.35)}
+.rk-invite-title{margin:0;font-family:var(--f-disp);font-size:30px;letter-spacing:1px;text-transform:uppercase;color:#F5F7FF}
+.rk-invite-body{margin:8px auto 0;max-width:460px;font-size:14px;line-height:1.55;color:#9AA5C4}
+.rk-invite-body strong{color:#C8FF4D;font-weight:600}
+.rk-invite-btns{margin-top:18px;display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+.rk-invite-btns .rk-link{margin-top:0}
 `}</style>
 
       {loadError && (
