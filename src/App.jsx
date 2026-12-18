@@ -303,6 +303,25 @@ function RippleBtn({ children, onClick, className, disabled, style }) {
   );
 }
 
+const GOOGLE_G = (
+  <svg width="18" height="18" viewBox="0 0 18 18" style={{ flexShrink:0 }}>
+    <path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.72v2.26h2.9c1.7-1.57 2.7-3.88 2.7-6.62z"/>
+    <path fill="#34A853" d="M9 18c2.43 0 4.47-.8 5.96-2.18l-2.9-2.26c-.8.54-1.83.86-3.06.86-2.35 0-4.34-1.59-5.05-3.72H.96v2.33A9 9 0 0 0 9 18z"/>
+    <path fill="#FBBC05" d="M3.95 10.7A5.4 5.4 0 0 1 3.67 9c0-.59.1-1.17.28-1.7V4.97H.96A9 9 0 0 0 0 9c0 1.45.35 2.83.96 4.03l2.99-2.33z"/>
+    <path fill="#EA4335" d="M9 3.58c1.32 0 2.51.46 3.44 1.35l2.58-2.58C13.46.89 11.43 0 9 0A9 9 0 0 0 .96 4.97l2.99 2.33C4.66 5.17 6.65 3.58 9 3.58z"/>
+  </svg>
+);
+// One Continue-with-Google button for the whole app.
+function GoogleBtn({ onClick, working, className = "" }) {
+  return (
+    <RippleBtn className={"sg-google-btn " + className} onClick={onClick} disabled={working}>
+      {GOOGLE_G}
+      {working ? "Signing in…" : "Continue with Google"}
+    </RippleBtn>
+  );
+}
+
+
 // ── CIRCULAR TIMER ────────────────────────────────────────────────────────────
 function CircularTimer({ total=20, onExpire }) {
   const [t, setT] = useState(total);
@@ -595,9 +614,7 @@ function ProfileScreen({ stats, user, authReady, onHub, onRooms, onRanks, onPlay
           <div className="pf-login pf-reveal" style={{ animationDelay: ".08s" }}>
             <p className="pf-login-title">Your stats live here</p>
             <p className="pf-login-body">Log in with Google and every match you play is counted: matches, top score, accuracy, streaks and badges. It follows you across devices.</p>
-            <button className="pf-login-btn" onClick={signIn} disabled={signInStatus === "working"}>
-              {signInStatus === "working" ? "SIGNING IN…" : "CONTINUE WITH GOOGLE"}
-            </button>
+            <GoogleBtn onClick={signIn} working={signInStatus === "working"} />
             {signInStatus === "error" && <p className="pf-login-err">Couldn't sign in. Check that popups aren't blocked, then try again.</p>}
           </div>
         ) : !authReady ? null : (
@@ -926,7 +943,7 @@ function RanksScreen({ user, authReady, onHub, onRooms, onProfile, onPlay, onSig
                     <p className="rk-panel-title">Want a spot on the board?</p>
                     <p className="rk-panel-body">Log in with Google and your solo matches count toward the rankings.</p>
                   </div>
-                  <button className="rk-btn rk-btn-white" onClick={signIn} disabled={signInStatus === "working"}>{signInStatus === "working" ? "SIGNING IN…" : "CONTINUE WITH GOOGLE"}</button>
+                  <GoogleBtn className="rk-google" onClick={signIn} working={signInStatus === "working"} />
                   {signInStatus === "error" && <p className="rk-err">Couldn't sign in. Check that popups aren't blocked, then try again.</p>}
                 </div>
               ) : me ? (
@@ -1759,26 +1776,30 @@ function TopNav({ active, onHub, onRooms, onYou, onRanks, user, onSignOut, authR
                 }
               </div>
             ) : null}
-            <button className="hn-burger" aria-label="Toggle menu" onClick={() => setMenuOpen(o => !o)}>
-              {menuOpen ? "✕" : "☰"}
+            <button className={`hn-burger ${menuOpen ? "hn-burger-open" : ""}`} aria-label="Toggle menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(o => !o)}>
+              <span className="hn-burger-lines" aria-hidden="true"><i /><i /><i /></span>
             </button>
           </div>
         </div>
 
-        {menuOpen && (
-          <nav className="hn-drawer" aria-label="Menu">
-            {NAV_ITEMS.map((item) => (
-              <button
-                key={item.id}
-                className={`hn-drawer-item ${item.id === active ? "hn-drawer-active" : ""}`}
-                onClick={() => goNav(item)}
-              >
-                {item.label}
-                {item.soon && <em>coming soon</em>}
-              </button>
-            ))}
-          </nav>
-        )}
+        <div className={`hn-drawer-wrap ${menuOpen ? "hn-drawer-open" : ""}`} aria-hidden={!menuOpen}>
+          <div className="hn-drawer-clip">
+            <nav className="hn-drawer" aria-label="Menu">
+              {NAV_ITEMS.map((item, i) => (
+                <button
+                  key={item.id}
+                  style={{ "--i": i }}
+                  tabIndex={menuOpen ? 0 : -1}
+                  className={`hn-drawer-item ${item.id === active ? "hn-drawer-active" : ""}`}
+                  onClick={() => goNav(item)}
+                >
+                  <span>{item.label}</span>
+                  {item.soon && <span className="hn-soon-chip">Coming soon</span>}
+                </button>
+              ))}
+            </nav>
+          </div>
+        </div>
       </header>
 
       {signInStatus === "error" && (
@@ -1855,15 +1876,7 @@ function HomeScreen({ onStart, onRooms, onProfile, onRanks, stats, totalQuestion
           ) : (
             <div className="hs-signin-row hn-signin">
               <p className="hs-signin-prompt">Sign in with Google to keep playing</p>
-              <RippleBtn className="sg-google-btn hs-google-btn hs-google-btn-primary" onClick={handleSignIn} disabled={signInStatus === "working"}>
-                <svg width="18" height="18" viewBox="0 0 18 18" style={{ flexShrink:0 }}>
-                  <path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.72v2.26h2.9c1.7-1.57 2.7-3.88 2.7-6.62z"/>
-                  <path fill="#34A853" d="M9 18c2.43 0 4.47-.8 5.96-2.18l-2.9-2.26c-.8.54-1.83.86-3.06.86-2.35 0-4.34-1.59-5.05-3.72H.96v2.33A9 9 0 0 0 9 18z"/>
-                  <path fill="#FBBC05" d="M3.95 10.7A5.4 5.4 0 0 1 3.67 9c0-.59.1-1.17.28-1.7V4.97H.96A9 9 0 0 0 0 9c0 1.45.35 2.83.96 4.03l2.99-2.33z"/>
-                  <path fill="#EA4335" d="M9 3.58c1.32 0 2.51.46 3.44 1.35l2.58-2.58C13.46.89 11.43 0 9 0A9 9 0 0 0 .96 4.97l2.99 2.33C4.66 5.17 6.65 3.58 9 3.58z"/>
-                </svg>
-                {signInStatus === "working" ? "Signing in…" : "Continue with Google"}
-              </RippleBtn>
+              <GoogleBtn className="hs-google-btn hs-google-btn-primary" onClick={handleSignIn} working={signInStatus === "working"} />
               {signInStatus === "error" &&
                 <p className="hs-signin-error">Couldn't sign in — check that popups aren't blocked, then try again.</p>
               }
@@ -2248,15 +2261,7 @@ function SignInGate({ onContinue }) {
         <h2 className="sg-title">Nice first round!</h2>
         <p className="sg-sub">Sign in with Google to save your progress — pick up right where you left off, on any device.</p>
 
-        <RippleBtn className="sg-google-btn" onClick={handleGoogleSignIn} disabled={status === "working"}>
-          <svg width="18" height="18" viewBox="0 0 18 18" style={{ flexShrink:0 }}>
-            <path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.72v2.26h2.9c1.7-1.57 2.7-3.88 2.7-6.62z"/>
-            <path fill="#34A853" d="M9 18c2.43 0 4.47-.8 5.96-2.18l-2.9-2.26c-.8.54-1.83.86-3.06.86-2.35 0-4.34-1.59-5.05-3.72H.96v2.33A9 9 0 0 0 9 18z"/>
-            <path fill="#FBBC05" d="M3.95 10.7A5.4 5.4 0 0 1 3.67 9c0-.59.1-1.17.28-1.7V4.97H.96A9 9 0 0 0 0 9c0 1.45.35 2.83.96 4.03l2.99-2.33z"/>
-            <path fill="#EA4335" d="M9 3.58c1.32 0 2.51.46 3.44 1.35l2.58-2.58C13.46.89 11.43 0 9 0A9 9 0 0 0 .96 4.97l2.99 2.33C4.66 5.17 6.65 3.58 9 3.58z"/>
-          </svg>
-          {status === "working" ? "Signing in…" : "Continue with Google"}
-        </RippleBtn>
+        <GoogleBtn onClick={handleGoogleSignIn} working={status === "working"} />
 
         {status === "error" &&
           <p className="sg-error">Couldn't complete sign-in — check that popups aren't blocked, then try again.</p>
@@ -3595,8 +3600,7 @@ html,body{background:#080B16!important;min-height:100%;height:auto!important}
 .pf-login{margin-top:32px;padding:32px 24px;border-radius:22px;background:rgba(16,26,51,0.78);border:1px solid rgba(43,55,88,0.8);text-align:center;display:flex;flex-direction:column;align-items:center;gap:12px}
 .pf-login-title{font-family:var(--f-disp);font-size:30px;color:#F5F7FF}
 .pf-login-body{max-width:460px;font-size:14px;line-height:1.55;color:#9AA5C4}
-.pf-login-btn{margin-top:8px;padding:16px 32px;border-radius:999px;background:#fff;color:#0B1020;font-family:var(--f-body);font-size:15px;font-weight:600;letter-spacing:.5px;box-shadow:0 0 28px rgba(200,255,77,0.25)}
-.pf-login-btn:disabled{opacity:.6}
+.pf-login .sg-google-btn{margin-top:8px}
 .pf-login-err{font-size:13px;color:#F87171}
 @media (prefers-reduced-motion:reduce){.pf-reveal,.pf-row,.pf-bcard,.pf-bcard-on::after,.pf-bcard-on .pf-medal,.pf-bcard-medal::before,.pf-mo-medal,.pf-bit,.pf-mo-glow{animation:none!important}.pf-bcard{opacity:1}}
 
@@ -3677,11 +3681,38 @@ html,body{background:#080B16!important;min-height:100%;height:auto!important}
 .rk-btn{padding:13px 24px;border-radius:999px;background:#C8FF4D;color:#0B1020;font-family:var(--f-disp);font-size:17px;letter-spacing:1.3px;box-shadow:0 0 24px rgba(200,255,77,.25);transition:transform .15s}
 .rk-btn:active{transform:scale(.97)}
 .rk-btn:disabled{opacity:.6}
-.rk-btn-white{background:#fff;font-family:var(--f-body);font-size:14px;font-weight:600;letter-spacing:.5px}
+.rk-me-panel .rk-google{width:auto;flex:0 1 340px;max-width:340px}
+@media (max-width:640px){.rk-me-panel .rk-google{flex:1 1 100%;max-width:none}}
 .rk-err{width:100%;margin:0;font-size:13px;color:#F87171}
 .rk-foot{margin:26px 0 0;text-align:center;font-size:11px;line-height:1.6;color:#6B7699}
 @media (max-width:520px){.rk-av{width:46px;height:46px;font-size:21px}.rk-slot-name{font-size:16px}.rk-block-pts{font-size:25px}.rk-row-acc{display:none}.rk-podium{gap:6px}}
 @media (prefers-reduced-motion:reduce){.rk-reveal,.rk-slot,.rk-row,.rk-shimmer,.rk-spin svg{animation:none!important}.rk-tab-ind{transition:none}}
+
+/* ── Mobile nav: bigger burger + avatar, animated drawer, lit-up chips ── */
+.hn-burger{position:relative;flex-shrink:0}
+.hn-burger-lines{position:relative;display:block;width:22px;height:16px}
+.hn-burger-lines i{position:absolute;left:0;width:22px;height:2.5px;border-radius:2px;background:#F5F7FF;transition:transform .3s cubic-bezier(.22,1,.36,1),opacity .2s,top .3s cubic-bezier(.22,1,.36,1)}
+.hn-burger-lines i:nth-child(1){top:0}
+.hn-burger-lines i:nth-child(2){top:6.75px}
+.hn-burger-lines i:nth-child(3){top:13.5px}
+.hn-burger-open .hn-burger-lines i:nth-child(1){top:6.75px;transform:rotate(45deg)}
+.hn-burger-open .hn-burger-lines i:nth-child(2){opacity:0;transform:scaleX(.2)}
+.hn-burger-open .hn-burger-lines i:nth-child(3){top:6.75px;transform:rotate(-45deg)}
+.hn-burger:active{transform:scale(.94)}
+.hn-drawer-wrap{display:grid;grid-template-rows:0fr;opacity:0;visibility:hidden;transition:grid-template-rows .32s cubic-bezier(.22,1,.36,1),opacity .25s ease,visibility 0s linear .32s}
+.hn-drawer-wrap.hn-drawer-open{grid-template-rows:1fr;opacity:1;visibility:visible;transition:grid-template-rows .32s cubic-bezier(.22,1,.36,1),opacity .25s ease,visibility 0s}
+.hn-drawer-clip{overflow:hidden;min-height:0}
+.hn-drawer{animation:none;border-top:1px solid rgba(60,75,120,0.6)}
+.hn-drawer-item{flex-wrap:wrap;gap:4px 8px;opacity:0;transform:translateY(8px);transition:opacity .25s ease,transform .25s ease,background .2s,color .2s}
+.hn-drawer-open .hn-drawer-item{opacity:1;transform:none;transition-delay:calc(var(--i) * 40ms),calc(var(--i) * 40ms),0s,0s}
+.hn-drawer-item .hn-soon-chip{font-size:8.5px;letter-spacing:.6px;line-height:14px;box-shadow:0 0 10px -2px rgba(200,255,77,0.35)}
+@media (min-width:1024px){.hn-drawer-wrap{display:none}}
+@media (max-width:520px){
+  .hn-right .hs-user-chip{width:40px;height:40px;padding:0;border-radius:50%;gap:0;justify-content:center;overflow:hidden;border:1px solid #2A3558}
+  .hn-right .hs-user-avatar{width:100%;height:100%}
+  .hn-right .hs-user-avatar-fallback{font-size:16px}
+}
+@media (prefers-reduced-motion:reduce){.hn-drawer-wrap,.hn-drawer-item,.hn-burger-lines i{transition:none}}
 `}</style>
 
       {loadError && (
