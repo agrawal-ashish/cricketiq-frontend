@@ -365,8 +365,8 @@ function PlayModeModal({ onPlayOffline, onPlayRoom, onClose }) {
         <RippleBtn className="pm-card pm-card-offline" onClick={onPlayOffline}>
           <span className="pm-card-icon">🏏</span>
           <span className="pm-card-text">
-            <span className="pm-card-heading pm-heading-offline">PLAY OFFLINE</span>
-            <span className="pm-card-sub">Quick solo round, right now</span>
+            <span className="pm-card-heading pm-heading-offline">SOLO INNINGS</span>
+            <span className="pm-card-sub">Play on your own. 3 lives, endless questions</span>
           </span>
         </RippleBtn>
         <RippleBtn className="pm-card pm-card-room" onClick={onPlayRoom}>
@@ -384,7 +384,581 @@ function PlayModeModal({ onPlayOffline, onPlayRoom, onClose }) {
 // ═══════════════════════════════════════════════════════════════════════════════
 // ROOM SCREEN — create/join, then the live lobby while players gather
 // ═══════════════════════════════════════════════════════════════════════════════
-function RoomScreen({ user, onExit, onSolo, onSignOut, onGameStart, onRequestStart }) {
+// ── You / Career page ──────────────────────────────────────────────────
+function CountUp({ value, suffix = "" }) {
+  const [v, setV] = useState(0);
+  useEffect(() => {
+    const reduce = typeof window !== "undefined" && window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduce || !value) { setV(value); return; }
+    let raf, t0;
+    const step = (t) => {
+      if (t0 == null) t0 = t;
+      const k = Math.min(1, (t - t0) / 700);
+      setV(Math.round(value * (1 - Math.pow(1 - k, 3))));
+      if (k < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [value]);
+  return <>{v}{suffix}</>;
+}
+
+const PF_LOCK = (
+  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+);
+const PF_AWARD = (
+  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="8" r="6"/><path d="M15.48 12.89 17 22l-5-3-5 3 1.52-9.11"/></svg>
+);
+const PF_TRASH = (
+  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>
+);
+
+const BADGE_THEME = {
+  "first-innings": ["#C8FF4D", "#4D7A00"],
+  "half-century":  ["#7DD3FC", "#0369A1"],
+  "century":       ["#FDE68A", "#B45309"],
+  "hat-trick":     ["#C4B5FD", "#5B21B6"],
+  "sharp-eye":     ["#86EFAC", "#15803D"],
+  "marathon":      ["#FDBA74", "#C2410C"],
+  "on-fire":       ["#FCA5A5", "#B91C1C"],
+  "know-it-all":   ["#F9A8D4", "#9D174D"],
+  "veteran":       ["#67E8F9", "#0E7490"],
+};
+function badgeProgress(id, st) {
+  const map = {
+    "first-innings": [st.gamesPlayed, 1], "half-century": [st.bestScore, 50], "century": [st.bestScore, 100],
+    "hat-trick": [st.bestStreak, 3], "marathon": [st.gamesPlayed, 5], "on-fire": [st.bestStreak, 7],
+    "know-it-all": [st.totalCorrect, 100], "veteran": [st.gamesPlayed, 25],
+  };
+  const m = map[id]; if (!m) return null; // Sharp Eye is per-match, no running total
+  return { cur: Math.min(m[0], m[1]), max: m[1] };
+}
+function BadgeGlyph({ id }) {
+  const f = "#fff";
+  switch (id) {
+    case "first-innings": return <g fill="none" stroke={f} strokeWidth="3.5" strokeLinecap="round"><circle cx="60" cy="60" r="17"/><path d="M47 51Q60 60 47 69M73 51Q60 60 73 69"/></g>;
+    case "half-century": return <text x="60" y="73" textAnchor="middle" fontSize="40" fill={f} style={{ fontFamily: "var(--f-disp)" }}>50</text>;
+    case "century": return <text x="60" y="71" textAnchor="middle" fontSize="31" fill={f} style={{ fontFamily: "var(--f-disp)" }}>100</text>;
+    case "hat-trick": return <g stroke={f} strokeWidth="4" strokeLinecap="round"><path d="M48 46V76M60 46V76M72 46V76"/><path d="M46 44H62M58 44H74" strokeWidth="3"/></g>;
+    case "sharp-eye": return <g fill="none" stroke={f} strokeWidth="3.5"><circle cx="60" cy="60" r="19"/><circle cx="60" cy="60" r="11"/><circle cx="60" cy="60" r="3.5" fill={f}/></g>;
+    case "marathon": return <g fill="none" stroke={f} strokeWidth="3.5" strokeLinecap="round"><path d="M44 48h32a12 12 0 0 1 0 24H44a12 12 0 0 1 0-24z"/><path d="M48 55h24a5 5 0 0 1 0 10H48a5 5 0 0 1 0-10z" opacity=".7"/></g>;
+    case "on-fire": return <path fill={f} d="M60 38C64 49 75 53 73 67C72 76 66 81 60 81C53 81 47 76 47 67C47 60 51 58 53 51C56 55 58 56 58 51C58 47 58 43 60 38Z"/>;
+    case "know-it-all": return <g fill="none" stroke={f} strokeWidth="3.5" strokeLinecap="round"><path d="M60 41a15 15 0 0 0-8 27v5h16v-5a15 15 0 0 0-8-27z"/><path d="M54 80h12M56 86h8"/></g>;
+    case "veteran": return <g><path fill="none" stroke={f} strokeWidth="3.5" strokeLinejoin="round" d="M60 38L79 46V62C79 73 71 80 60 84C49 80 41 73 41 62V46Z"/><path fill={f} d="M60 50l3.2 6.6 7.2 1-5.2 5 1.3 7.2-6.5-3.5-6.5 3.5 1.3-7.2-5.2-5 7.2-1z"/></g>;
+    default: return null;
+  }
+}
+function BadgeMedal({ id, earned, size = 112, uid }) {
+  const [c1, c2] = BADGE_THEME[id] || ["#C8FF4D", "#4D7A00"];
+  const g1 = `bm-r-${uid}`, g2 = `bm-f-${uid}`;
+  return (
+    <svg className={`pf-medal ${earned ? "pf-medal-on" : "pf-medal-off"}`} width={size} height={size} viewBox="0 0 120 120" style={{ "--c1": c1, "--c2": c2 }} aria-hidden="true">
+      <defs>
+        <linearGradient id={g1} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor={earned ? c1 : "#4B5675"}/><stop offset=".5" stopColor="#fff" stopOpacity={earned ? ".9" : ".15"}/><stop offset="1" stopColor={earned ? c2 : "#2B3758"}/></linearGradient>
+        <radialGradient id={g2} cx=".35" cy=".3" r=".9"><stop offset="0" stopColor={earned ? c1 : "#3A4466"}/><stop offset="1" stopColor={earned ? c2 : "#1B2440"}/></radialGradient>
+      </defs>
+      <circle cx="60" cy="60" r="56" fill={`url(#${g1})`} />
+      <circle cx="60" cy="60" r="49" fill="#0B1020" opacity=".55" />
+      <circle cx="60" cy="60" r="45" fill={`url(#${g2})`} />
+      <ellipse cx="46" cy="38" rx="26" ry="14" fill="#fff" opacity={earned ? ".22" : ".06"} transform="rotate(-24 46 38)" />
+      <g opacity={earned ? 1 : .35}><BadgeGlyph id={id} /></g>
+      {!earned && <g transform="translate(93 93)"><circle r="12" fill="#0B1020" stroke="#2B3758" strokeWidth="2"/><g transform="translate(-7 -8) scale(.6)" fill="none" stroke="#9AA5C4" strokeWidth="3" strokeLinecap="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></g></g>}
+    </svg>
+  );
+}
+function tiltMove(e) {
+  if (e.pointerType === "touch") return;
+  const el = e.currentTarget, r = el.getBoundingClientRect();
+  const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+  el.style.setProperty("--rx", ((0.5 - y) * 14).toFixed(2) + "deg");
+  el.style.setProperty("--ry", ((x - 0.5) * 16).toFixed(2) + "deg");
+  el.style.setProperty("--mx", (x * 100).toFixed(1) + "%");
+  el.style.setProperty("--my", (y * 100).toFixed(1) + "%");
+}
+function tiltEnd(e) {
+  const el = e.currentTarget;
+  ["--rx", "--ry"].forEach(k => el.style.setProperty(k, "0deg"));
+  el.style.setProperty("--mx", "50%"); el.style.setProperty("--my", "0%");
+}
+function BadgeCard({ badge, earned, progress, index, onOpen }) {
+  const [c1, c2] = BADGE_THEME[badge.id];
+  return (
+    <button
+      className={`pf-bcard ${earned ? "pf-bcard-on" : ""}`}
+      style={{ "--c1": c1, "--c2": c2, "--i": index }}
+      onPointerMove={tiltMove} onPointerLeave={tiltEnd} onClick={() => onOpen(badge.id)}
+      aria-label={`${badge.label}: ${earned ? "unlocked" : "locked"}. ${badge.description}`}
+    >
+      <span className="pf-bcard-glare" />
+      <span className="pf-bcard-medal"><BadgeMedal id={badge.id} earned={earned} uid={"c" + badge.id} /></span>
+      <span className="pf-bcard-name">{badge.label}</span>
+      <span className="pf-bcard-desc">{badge.description}</span>
+      {earned
+        ? <span className="pf-chip">UNLOCKED</span>
+        : progress
+          ? <span className="pf-prog"><span className="pf-prog-bar"><i style={{ width: `${(progress.cur / progress.max) * 100}%` }} /></span><span className="pf-prog-txt">{progress.cur} / {progress.max}</span></span>
+          : <span className="pf-chip pf-chip-off">LOCKED</span>}
+    </button>
+  );
+}
+function BadgeModal({ badge, earned, progress, onClose }) {
+  const [c1, c2] = BADGE_THEME[badge.id];
+  useEffect(() => {
+    const k = (e) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [onClose]);
+  const bits = useRef(Array.from({ length: 30 }, (_, i) => {
+    const a = (i / 30) * Math.PI * 2 + (i % 3) * 0.2, d = 90 + (i * 37 % 70);
+    return { x: Math.cos(a) * d, y: Math.sin(a) * d - 20, s: 5 + (i * 7 % 6), c: i % 3 === 0 ? c1 : i % 3 === 1 ? c2 : "#fff", t: (i * 29 % 25) / 100 };
+  })).current;
+  return (
+    <div className="pf-mo-overlay" onClick={onClose} role="dialog" aria-modal="true" aria-label={badge.label}>
+      <div className="pf-mo-card" onClick={e => e.stopPropagation()} style={{ "--c1": c1, "--c2": c2 }}>
+        <button className="pf-mo-x" onClick={onClose} aria-label="Close">✕</button>
+        <div className="pf-mo-stage" onPointerMove={tiltMove} onPointerLeave={tiltEnd}>
+          <div className="pf-mo-glow" />
+          {earned && bits.map((b, i) => <span key={i} className="pf-bit" style={{ "--x": b.x + "px", "--y": b.y + "px", width: b.s, height: b.s, background: b.c, animationDelay: b.t + "s" }} />)}
+          <div className="pf-mo-medal"><BadgeMedal id={badge.id} earned={earned} size={180} uid="modal" /></div>
+        </div>
+        <p className="pf-mo-state">{earned ? "BADGE UNLOCKED" : "LOCKED"}</p>
+        <h3 className="pf-mo-name">{badge.label}</h3>
+        <p className="pf-mo-desc">{badge.description}</p>
+        {!earned && progress && (
+          <div className="pf-mo-prog">
+            <span className="pf-prog-bar pf-prog-lg"><i style={{ width: `${(progress.cur / progress.max) * 100}%` }} /></span>
+            <span className="pf-prog-txt">{progress.cur} / {progress.max}. {progress.max - progress.cur} to go</span>
+          </div>
+        )}
+        {!earned && !progress && <p className="pf-mo-hint">Play a match and answer at least 4 questions with 80% right.</p>}
+      </div>
+    </div>
+  );
+}
+
+function ProfileScreen({ stats, user, authReady, onHub, onRooms, onRanks, onPlay, onSignOut, onReset }) {
+  const [signInStatus, setSignInStatus] = useState("idle");
+  const [showReset, setShowReset] = useState(false);
+  const [openBadge, setOpenBadge] = useState(null);
+  useEffect(() => {
+    if (!showReset) return;
+    const k = (e) => { if (e.key === "Escape") setShowReset(false); };
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [showReset]);
+  const signIn = async () => {
+    setSignInStatus("working");
+    try { await signInWithPopup(auth, googleProvider); setSignInStatus("idle"); }
+    catch (err) { console.error("Google sign-in failed:", err); setSignInStatus("error"); }
+  };
+
+  const played = stats.totalCorrect + stats.totalWrong;
+  const accuracy = played ? Math.round((stats.totalCorrect / played) * 100) : 0;
+  const avgScore = stats.pointsGames ? Math.round(stats.totalPoints / stats.pointsGames) : null;
+  const maxScore = Math.max(1, ...stats.history.map(h => h.score));
+  const name = user?.displayName || user?.email || "You";
+  const first = (name || "Y")[0].toUpperCase();
+
+  const topRow = [
+    ["Matches", stats.gamesPlayed, ""],
+    ["Top score", stats.bestScore, ""],
+    ["Accuracy", accuracy, "%"],
+    ["Best streak", stats.bestStreak, ""],
+  ];
+  const moreRow = [
+    ["Correct", stats.totalCorrect, "", "pf-good"],
+    ["Incorrect", stats.totalWrong, "", "pf-bad"],
+    ["Avg score", avgScore, "", ""],
+    ["Total points", stats.pointsGames ? stats.totalPoints : null, "", ""],
+  ];
+  const dateLabel = (iso) => { try { return new Date(iso).toLocaleDateString(undefined, { day:"numeric", month:"short", year:"numeric" }); } catch { return ""; } };
+
+  return (
+    <div className="hn-root">
+      <div className="hn-floodlight" />
+      <TopNav active="you" onHub={onHub} onRooms={onRooms} onYou={() => {}} onRanks={onRanks} user={user} onSignOut={onSignOut} authReady={authReady} />
+
+      <main className="pf-main">
+        <div className="pf-head pf-reveal">
+          <div className="pf-avatar">
+            {user?.photoURL
+              ? <img src={user.photoURL} alt="" referrerPolicy="no-referrer" />
+              : <span>{user ? first : "Y"}</span>}
+          </div>
+          <div className="pf-head-text">
+            <h1 className="pf-h1">{user ? name : "YOUR CAREER"}</h1>
+            <p className="pf-sub">{user ? "Your career · saved to your account" : "Log in to start building your career."}</p>
+          </div>
+        </div>
+
+        {authReady && !user ? (
+          <div className="pf-login pf-reveal" style={{ animationDelay: ".08s" }}>
+            <p className="pf-login-title">Your stats live here</p>
+            <p className="pf-login-body">Log in with Google and every match you play is counted: matches, top score, accuracy, streaks and badges. It follows you across devices.</p>
+            <button className="pf-login-btn" onClick={signIn} disabled={signInStatus === "working"}>
+              {signInStatus === "working" ? "SIGNING IN…" : "CONTINUE WITH GOOGLE"}
+            </button>
+            {signInStatus === "error" && <p className="pf-login-err">Couldn't sign in. Check that popups aren't blocked, then try again.</p>}
+          </div>
+        ) : !authReady ? null : (
+          <>
+            <div className="pf-grid">
+              {topRow.map(([label, value, suffix], i) => (
+                <div key={label} className="pf-stat pf-reveal" style={{ animationDelay: `${i * 0.06}s` }}>
+                  <p className="pf-stat-lbl">{label}</p>
+                  <p className="pf-stat-val"><CountUp value={value} suffix={suffix} /></p>
+                </div>
+              ))}
+            </div>
+            <div className="pf-grid pf-grid-sm">
+              {moreRow.map(([label, value, suffix, tone], i) => (
+                <div key={label} className="pf-stat pf-stat-sm pf-reveal" style={{ animationDelay: `${0.24 + i * 0.05}s` }}>
+                  <p className="pf-stat-lbl">{label}</p>
+                  <p className={`pf-stat-val ${tone}`}>{value == null ? "—" : <CountUp value={value} suffix={suffix} />}</p>
+                </div>
+              ))}
+            </div>
+
+            <section className="pf-section pf-reveal" style={{ animationDelay: ".3s" }}>
+              <h2 className="pf-h2">Badges <span className="pf-count">{stats.badges.length}/{BADGES.length}</span></h2>
+              <div className="pf-badges">
+                {BADGES.map((b, i) => (
+                  <BadgeCard key={b.id} badge={b} index={i} earned={stats.badges.includes(b.id)} progress={badgeProgress(b.id, stats)} onOpen={setOpenBadge} />
+                ))}
+              </div>
+            </section>
+
+            <section className="pf-section pf-reveal" style={{ animationDelay: ".36s" }}>
+              <h2 className="pf-h2">Recent innings</h2>
+              {stats.history.length === 0 ? (
+                <div className="pf-empty">
+                  <p>No matches yet.</p>
+                  <button className="pf-cta" onClick={onPlay}>PLAY YOUR FIRST INNINGS</button>
+                </div>
+              ) : (
+                <div className="pf-list">
+                  {stats.history.slice(0, 10).map((h, i) => {
+                    const tot = h.correct + h.wrong;
+                    const acc = tot ? Math.round((h.correct / tot) * 100) : 0;
+                    return (
+                      <div key={h.date + i} className="pf-row" style={{ animationDelay: `${i * 0.04}s` }}>
+                        <div className="pf-row-main">
+                          <p className="pf-row-mode">{h.mode}</p>
+                          <p className="pf-row-meta">{dateLabel(h.date)} · {h.correct} correct · {h.wrong} wrong · {acc}%</p>
+                        </div>
+                        <div className="pf-bar"><div style={{ width: `${(h.score / maxScore) * 100}%` }} /></div>
+                        <span className="pf-row-score">{h.score}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+
+            {stats.gamesPlayed > 0 && (
+              <button className="pf-reset" onClick={() => setShowReset(true)}>
+                {PF_TRASH} Reset my stats
+              </button>
+            )}
+          </>
+        )}
+      </main>
+
+      {openBadge && (() => { const b = BADGES.find(x => x.id === openBadge); return b ? (
+        <BadgeModal badge={b} earned={stats.badges.includes(b.id)} progress={badgeProgress(b.id, stats)} onClose={() => setOpenBadge(null)} />
+      ) : null; })()}
+
+      {showReset && (
+        <div className="pf-mo-overlay" onClick={() => setShowReset(false)} role="alertdialog" aria-modal="true" aria-label="Reset stats">
+          <div className="pf-rs-card" onClick={e => e.stopPropagation()}>
+            <p className="pf-rs-title">DELETE YOUR STATS?</p>
+            <p className="pf-rs-body">This erases your matches, scores, badges and match history, and removes you from the leaderboards. It can't be undone.</p>
+            <div className="pf-rs-actions">
+              <button className="pf-rs-no" onClick={() => setShowReset(false)} autoFocus>NO, KEEP THEM</button>
+              <button className="pf-rs-yes" onClick={() => { setShowReset(false); onReset(); }}>YES, DELETE</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Ranks / Leaderboard page ───────────────────────────────────────────
+const RK_SCOPES = [
+  { id: "daily",   label: "Today",     board: "today's board" },
+  { id: "weekly",  label: "This week", board: "this week's board" },
+  { id: "alltime", label: "All time",  board: "the all-time board" },
+];
+const RK_STALE_MS = 20000;
+
+function fmtCountdown(ms) {
+  if (ms <= 0) return "any moment";
+  const m = Math.floor(ms / 60000), h = Math.floor(m / 60), d = Math.floor(h / 24);
+  if (d >= 1) return `${d}d ${h % 24}h`;
+  if (h >= 1) return `${h}h ${m % 60}m`;
+  return `${Math.max(1, m)}m`;
+}
+
+function RkAvatar({ name, photoURL, className = "" }) {
+  const [bad, setBad] = useState(false);
+  useEffect(() => { setBad(false); }, [photoURL]);
+  return (
+    <span className={`rk-av ${className}`}>
+      {photoURL && !bad
+        ? <img src={photoURL} alt="" referrerPolicy="no-referrer" onError={() => setBad(true)} />
+        : <span>{(name || "?").trim().charAt(0).toUpperCase()}</span>}
+    </span>
+  );
+}
+
+const RK_CROWN = (
+  <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5L3 8z"/></svg>
+);
+const RK_REFRESH = (
+  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>
+);
+
+function RkPodium({ entries, loading, canJoin }) {
+  // visual order: 2nd, 1st, 3rd
+  return (
+    <div className="rk-podium">
+      {[1, 0, 2].map((idx) => {
+        const e = entries[idx];
+        const label = idx === 0 ? "1" : idx === 1 ? "2" : "3";
+        if (!e) {
+          return (
+            <div key={idx} className={`rk-slot rk-slot-${idx} rk-slot-empty ${loading ? "rk-shimmer" : ""}`}>
+              <span className="rk-av rk-av-ghost"><span>?</span></span>
+              <p className="rk-slot-name">{loading ? "\u00A0" : "Open spot"}</p>
+              <p className="rk-slot-sub">{loading ? "\u00A0" : canJoin ? "Could be you" : "Up for grabs"}</p>
+              <div className="rk-block"><p className="rk-block-rank">#{label}</p></div>
+            </div>
+          );
+        }
+        return (
+          <div key={idx} className={`rk-slot rk-slot-${idx} ${e.isMe ? "rk-slot-me" : ""}`} style={{ animationDelay: `${[0.12, 0, 0.24][idx]}s` }}>
+            {e.isMe && <span className="rk-you">YOU</span>}
+            <RkAvatar name={e.name} photoURL={e.photoURL} className={e.isMe ? "rk-av-me" : ""} />
+            <p className="rk-slot-name" title={e.name}>{e.name}</p>
+            <p className="rk-slot-sub">{e.matches} {e.matches === 1 ? "match" : "matches"} · {e.accuracy}%</p>
+            <div className="rk-block">
+              {e.rank === 1 && <span className="rk-crown">{RK_CROWN}</span>}
+              <p className="rk-block-pts"><CountUp value={e.points} /></p>
+              <p className="rk-block-rank">#{e.rank}</p>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function RanksScreen({ user, authReady, onHub, onRooms, onProfile, onPlay, onSignOut }) {
+  const [scope, setScope] = useState("weekly");
+  const [boards, setBoards] = useState({});   // scope -> { data, at }
+  const [meta, setMeta] = useState({});       // scope -> { loading, error }
+  const [slow, setSlow] = useState(false);
+  const [now, setNow] = useState(Date.now());
+  const [signInStatus, setSignInStatus] = useState("idle");
+  const boardsRef = useRef({});
+  const reqRef = useRef({});
+  const uidRef = useRef(user ? user.uid : null);
+
+  const load = useCallback(async (sc) => {
+    const id = (reqRef.current[sc] || 0) + 1;
+    reqRef.current[sc] = id;
+    setMeta(m => ({ ...m, [sc]: { loading: true, error: null } }));
+    if (user) await Promise.race([flushPendingMatches(user), new Promise(r => setTimeout(r, 6000))]);
+    const r = await lbRequest(`/api/leaderboard?scope=${sc}`, { user });
+    if (reqRef.current[sc] !== id) return;
+    if (r.ok && r.data && Array.isArray(r.data.entries)) {
+      const val = { data: r.data, at: Date.now() };
+      boardsRef.current = { ...boardsRef.current, [sc]: val };
+      setBoards(boardsRef.current);
+      setMeta(m => ({ ...m, [sc]: { loading: false, error: null } }));
+    } else {
+      const error = r.status === 503 ? "setup" : r.status === 0 ? "network" : (r.data && r.data.error) || "other";
+      setMeta(m => ({ ...m, [sc]: { loading: false, error } }));
+    }
+  }, [user]);
+
+  // a different person (or logged out) must never see the previous person's "me"
+  useEffect(() => {
+    const uid = user ? user.uid : null;
+    if (uidRef.current !== uid) { uidRef.current = uid; boardsRef.current = {}; setBoards({}); }
+  }, [user]);
+
+  useEffect(() => {
+    if (!authReady) return;
+    const b = boardsRef.current[scope];
+    if (!b || Date.now() - b.at > RK_STALE_MS) load(scope);
+  }, [scope, authReady, user, load]);
+
+  const cur = boards[scope];
+  const curMeta = meta[scope] || { loading: !cur, error: null };
+  const loadingFirst = (curMeta.loading || !authReady) && !cur;
+
+  useEffect(() => {
+    if (!loadingFirst) { setSlow(false); return; }
+    const t = setTimeout(() => setSlow(true), 5000);
+    return () => clearTimeout(t);
+  }, [loadingFirst, scope]);
+
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(t); }, []);
+  const resetsAt = cur && cur.data.period ? cur.data.period.resetsAt : null;
+  const expiredRef = useRef(0);
+  useEffect(() => {
+    if (resetsAt && now >= resetsAt && expiredRef.current !== resetsAt) { expiredRef.current = resetsAt; load(scope); }
+  }, [now, resetsAt, scope, load]);
+
+  const signIn = async () => {
+    setSignInStatus("working");
+    try { await signInWithPopup(auth, googleProvider); setSignInStatus("idle"); }
+    catch (err) { console.error("Google sign-in failed:", err); setSignInStatus("error"); }
+  };
+
+  const data = cur ? cur.data : null;
+  const entries = data ? data.entries : [];
+  const me = data ? data.me : null;
+  const total = data ? data.totalPlayers : 0;
+  const scopeInfo = RK_SCOPES.find(x => x.id === scope);
+  const idx = RK_SCOPES.findIndex(x => x.id === scope);
+  const rest = entries.slice(3);
+  const meInTop = entries.some(e => e.isMe);
+
+  const emptyCopy = {
+    daily:   ["Nobody has played today yet.", "Finish a solo match and you take #1 on today's board."],
+    weekly:  ["No one is on this week's board yet.", "Play a match and you start the week out in front."],
+    alltime: ["The all-time board is wide open.", "Every point you score counts. Be the first name here."],
+  }[scope];
+
+  let hint = null;
+  if (data && total === 0) hint = { title: emptyCopy[0], body: emptyCopy[1] };
+  else if (data && total === 1 && entries[0] && entries[0].isMe) hint = { title: "You're first on the board.", body: "Nobody to beat yet. Challenge a friend to a room and make it a race.", action: { label: "CREATE A ROOM", fn: onRooms } };
+  else if (data && total === 1 && entries[0]) hint = { title: `${entries[0].name} is out in front.`, body: "Play a match and take the top spot." };
+  else if (data && total === 2) hint = { title: "The podium has room.", body: "One spot is still open for the next player who scores." };
+
+  let gapLine = null;
+  if (me && data) {
+    if (me.rank === 1) {
+      const second = entries.find(e => e.points < me.points);
+      gapLine = second ? `You lead by ${me.points - second.points} pts` : (entries.filter(e => e.points === me.points).length > 1 ? "Tied for the lead" : "You're the only player so far");
+    } else {
+      const above = entries.filter(e => e.points > me.points).slice(-1)[0];
+      if (entries.some(e => !e.isMe && e.points === me.points)) gapLine = `Tied for #${me.rank}`;
+      else if (above) gapLine = `${above.points - me.points} pts behind #${above.rank}`;
+      else gapLine = "Keep climbing";
+    }
+  }
+
+  const errText = {
+    setup:   ["The leaderboard is still being set up.", "Check back soon."],
+    network: ["Couldn't reach the server.", "Check your connection and try again."],
+  }[curMeta.error] || [curMeta.error ? "Couldn't load the rankings." : "", "Try again in a moment."];
+
+  return (
+    <div className="hn-root">
+      <div className="hn-floodlight" />
+      <TopNav active="ranks" onHub={onHub} onRooms={onRooms} onYou={onProfile} onRanks={() => {}} user={user} onSignOut={onSignOut} authReady={authReady} />
+
+      <main className="rk-main">
+        <div className="rk-reveal">
+          <h1 className="rk-h1">LEADERBOARD</h1>
+          <p className="rk-sub">Total points from solo matches. Play more, score higher, climb.</p>
+        </div>
+
+        <div className="rk-tabs rk-reveal" style={{ animationDelay: ".05s" }} role="tablist">
+          <span className="rk-tab-ind" style={{ transform: `translateX(${idx * 100}%)` }} />
+          {RK_SCOPES.map(sc => (
+            <button key={sc.id} role="tab" aria-selected={scope === sc.id} className={`rk-tab ${scope === sc.id ? "rk-tab-on" : ""}`} onClick={() => setScope(sc.id)}>{sc.label}</button>
+          ))}
+        </div>
+
+        <div className="rk-meta rk-reveal" style={{ animationDelay: ".08s" }}>
+          <span>{data ? `${total} ${total === 1 ? "player" : "players"}` : "\u00A0"}</span>
+          <span className="rk-dot">·</span>
+          <span>{scope === "alltime" ? "Never resets" : resetsAt ? `Resets in ${fmtCountdown(resetsAt - now)}` : "\u00A0"}</span>
+          <button className={`rk-refresh ${curMeta.loading && cur ? "rk-spin" : ""}`} onClick={() => load(scope)} disabled={curMeta.loading} aria-label="Refresh rankings">{RK_REFRESH}</button>
+        </div>
+
+        {curMeta.error && !cur ? (
+          <div className="rk-panel rk-error">
+            <p className="rk-panel-title">{errText[0]}</p>
+            <p className="rk-panel-body">{errText[1]}</p>
+            <button className="rk-btn" onClick={() => load(scope)}>TRY AGAIN</button>
+          </div>
+        ) : (
+          <>
+            {curMeta.error && cur && <p className="rk-stale">Couldn't refresh. Showing the last results.</p>}
+            <RkPodium entries={entries} loading={loadingFirst} canJoin={!me} />
+            {loadingFirst && slow && <p className="rk-slow">Waking up the server. The first load can take up to 30 seconds.</p>}
+
+            {hint && (
+              <div className="rk-hint rk-reveal">
+                <p className="rk-hint-title">{hint.title}</p>
+                <p className="rk-hint-body">{hint.body}</p>
+                {hint.action && <button className="rk-link" onClick={hint.action.fn}>{hint.action.label}</button>}
+              </div>
+            )}
+
+            {rest.length > 0 && (
+              <div className="rk-list">
+                {rest.map((e, i) => (
+                  <div key={e.rank + e.name + i} className={`rk-row ${e.isMe ? "rk-row-me" : ""}`} style={{ animationDelay: `${i * 0.035}s` }}>
+                    <span className="rk-row-rank">{e.rank}</span>
+                    <RkAvatar name={e.name} photoURL={e.photoURL} className={e.isMe ? "rk-av-me" : ""} />
+                    <div className="rk-row-main">
+                      <p className="rk-row-name">{e.name}{e.isMe && <span className="rk-you rk-you-inline">YOU</span>}</p>
+                      <p className="rk-row-meta">{e.matches} {e.matches === 1 ? "match" : "matches"} · best streak {e.bestStreak}</p>
+                    </div>
+                    <span className="rk-row-acc">{e.accuracy}%</span>
+                    <span className="rk-row-pts">{e.points}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {authReady && (
+              !user ? (
+                <div className="rk-panel rk-me-panel rk-reveal">
+                  <div className="rk-me-text">
+                    <p className="rk-panel-title">Want a spot on the board?</p>
+                    <p className="rk-panel-body">Log in with Google and your solo matches count toward the rankings.</p>
+                  </div>
+                  <button className="rk-btn rk-btn-white" onClick={signIn} disabled={signInStatus === "working"}>{signInStatus === "working" ? "SIGNING IN…" : "CONTINUE WITH GOOGLE"}</button>
+                  {signInStatus === "error" && <p className="rk-err">Couldn't sign in. Check that popups aren't blocked, then try again.</p>}
+                </div>
+              ) : me ? (
+                <div className={`rk-panel rk-me-panel rk-me-ranked rk-reveal`}>
+                  <RkAvatar name={me.name} photoURL={me.photoURL} className="rk-av-me" />
+                  <div className="rk-me-text">
+                    <p className="rk-me-label">YOUR RANK{!meInTop ? " · outside the top 50" : ""}</p>
+                    <p className="rk-me-rank">#{me.rank}<span> of {total}</span></p>
+                    <p className="rk-panel-body">{me.matches} {me.matches === 1 ? "match" : "matches"} · {me.accuracy}% accuracy{gapLine ? ` · ${gapLine}` : ""}</p>
+                  </div>
+                  <span className="rk-me-pts">{me.points}<small>PTS</small></span>
+                </div>
+              ) : data ? (
+                <div className="rk-panel rk-me-panel rk-reveal">
+                  <div className="rk-me-text">
+                    <p className="rk-panel-title">You're not on {scopeInfo.board} yet.</p>
+                    <p className="rk-panel-body">Finish a solo match and you're in.</p>
+                  </div>
+                  <button className="rk-btn" onClick={onPlay}>PLAY A MATCH</button>
+                </div>
+              ) : null
+            )}
+
+            <p className="rk-foot">Today and this week follow India time (IST): the day resets at midnight and the week on Monday. Ties go to whoever got there first.</p>
+          </>
+        )}
+      </main>
+    </div>
+  );
+}
+
+function RoomScreen({ user, onExit, onSolo, onProfile, onRanks, onSignOut, onGameStart, onRequestStart }) {
   const [phase, setPhase] = useState("create-join"); // create-join | lobby
   const [joinCode, setJoinCode] = useState("");
   const [qPick, setQPick] = useState("10");   // "10" | "15" | "custom"
@@ -557,7 +1131,7 @@ function RoomScreen({ user, onExit, onSolo, onSignOut, onGameStart, onRequestSta
     return (
       <div className="hn-root">
         <div className="hn-floodlight" />
-        <TopNav active="rooms" onHub={handleLeave} onRooms={() => {}} user={user} onSignOut={onSignOut} />
+        <TopNav active="rooms" onHub={handleLeave} onRooms={() => {}} onYou={onProfile && (() => { handleLeave(); onProfile(); })} onRanks={onRanks && (() => { handleLeave(); onRanks(); })} user={user} onSignOut={onSignOut} />
 
         <main className="lob-main">
           <p className="lob-label">Room code</p>
@@ -624,7 +1198,7 @@ function RoomScreen({ user, onExit, onSolo, onSignOut, onGameStart, onRequestSta
   return (
     <div className="hn-root">
       <div className="hn-floodlight" />
-      <TopNav active="rooms" onHub={onExit} onRooms={() => {}} user={user} onSignOut={onSignOut} />
+      <TopNav active="rooms" onHub={onExit} onRooms={() => {}} onYou={onProfile} onRanks={onRanks} user={user} onSignOut={onSignOut} />
 
       <main className="rm-main">
         <h1 className="rm-h1">ROOMS</h1>
@@ -1074,16 +1648,16 @@ function RoomLeaderboardScreen({ roomCode, playerId, onBackHome }) {
 }
 
 const NAV_ITEMS = [
-  { id: "hub", label: "Hub" },
+  { id: "hub", label: "Home" },
   { id: "rooms", label: "Rooms" },
   { id: "live", label: "Live", soon: true },
   { id: "news", label: "News", soon: true },
   { id: "podcasts", label: "Podcasts", soon: true },
-  { id: "ranks", label: "Ranks", soon: true },
-  { id: "you", label: "You", soon: true },
+  { id: "ranks", label: "Ranks" },
+  { id: "you", label: "Your stats" },
 ];
 
-function TopNav({ active, onHub, onRooms, user, onSignOut }) {
+function TopNav({ active, onHub, onRooms, onYou, onRanks, user, onSignOut, authReady = true }) {
   const [signInStatus, setSignInStatus] = useState("idle"); // idle | working | error
   const handleSignIn = async () => {
     setSignInStatus("working");
@@ -1134,6 +1708,8 @@ function TopNav({ active, onHub, onRooms, user, onSignOut }) {
     setMenuOpen(false);
     if (item.id === "hub") return onHub();
     if (item.id === "rooms") return onRooms();
+    if (item.id === "you") return onYou && onYou();
+    if (item.id === "ranks") return onRanks && onRanks();
     if (item.soon) return flashSoon(item.label);
   };
 
@@ -1161,7 +1737,7 @@ function TopNav({ active, onHub, onRooms, user, onSignOut }) {
 
           <div className="hn-right">
             {!user && (
-              <button className="hn-login-pill" onClick={handleSignIn} disabled={signInStatus === "working"}>
+              <button className={`hn-login-pill ${authReady ? "" : "hn-pending"}`} onClick={handleSignIn} disabled={signInStatus === "working"}>
                 {signInStatus === "working" ? "Signing in…" : "Log in"}
               </button>
             )}
@@ -1215,7 +1791,7 @@ function TopNav({ active, onHub, onRooms, user, onSignOut }) {
   );
 }
 
-function HomeScreen({ onStart, onRooms, stats, totalQuestions, user, onSignOut, showSignInLink }) {
+function HomeScreen({ onStart, onRooms, onProfile, onRanks, stats, totalQuestions, user, onSignOut, showSignInLink, authReady = true }) {
   const [entered, setEntered] = useState(false);
   useEffect(() => { setTimeout(() => setEntered(true), 80); }, []);
 
@@ -1244,7 +1820,7 @@ function HomeScreen({ onStart, onRooms, stats, totalQuestions, user, onSignOut, 
   const TILES = [
     { key: "solo", title: "Solo Innings", body: "3 lives, 2 lifelines, endless questions.", tone: "hn-tone-lime", icon: "▶", onClick: onStart },
     { key: "h2h", title: "Head to Head", body: "Create a room, share the code, settle it.", tone: "hn-tone-sky", icon: "⚔", onClick: onRooms },
-    { key: "ranks", title: "Club Ranks", body: "Daily, weekly and all-time standings.", tone: "hn-tone-amber", icon: "♛", soon: true },
+    { key: "ranks", title: "Club Ranks", body: "Daily, weekly and all-time standings.", tone: "hn-tone-amber", icon: "♛", onClick: onRanks },
     { key: "daily", title: "Daily Challenge", body: "One fresh set every day. Beat the clock.", tone: "hn-tone-green", icon: "◷", soon: true },
   ];
 
@@ -1252,7 +1828,7 @@ function HomeScreen({ onStart, onRooms, stats, totalQuestions, user, onSignOut, 
     <div className="hn-root">
       <div className="hn-floodlight" />
 
-      <TopNav active="hub" onHub={() => {}} onRooms={onRooms} user={user} onSignOut={onSignOut} />
+      <TopNav active="hub" onHub={() => {}} onRooms={onRooms} onYou={onProfile} onRanks={onRanks} user={user} onSignOut={onSignOut} authReady={authReady} />
 
       {soonLabel && (
         <div className="hn-toast" role="status">{soonLabel} is coming soon.</div>
@@ -1266,7 +1842,11 @@ function HomeScreen({ onStart, onRooms, stats, totalQuestions, user, onSignOut, 
             Answer until you run out of lives. Use 50:50 or Skip when you're stuck, and chain right answers for a streak bonus. Play solo, or take on friends in a room.
           </p>
 
-          {canPlay ? (
+          {!authReady ? (
+            <div className="hn-cta-row" style={{ visibility: "hidden" }} aria-hidden="true">
+              <button className="hn-cta" tabIndex={-1}><span>PLAY NOW</span><span className="hn-cta-arrow">▶</span></button>
+            </div>
+          ) : canPlay ? (
             <div className="hn-cta-row">
               <RippleBtn className="hn-cta" onClick={onStart}>
                 <span>PLAY NOW</span><span className="hn-cta-arrow">▶</span>
@@ -1291,20 +1871,6 @@ function HomeScreen({ onStart, onRooms, stats, totalQuestions, user, onSignOut, 
           )}
 
         </section>
-
-        {user && <div className="hn-stats">
-          {[
-            { val: stats.gamesPlayed, lbl: "MATCHES" },
-            { val: stats.bestScore, lbl: "TOP SCORE" },
-            { val: stats.totalCorrect, lbl: "CORRECT" },
-          ].map((s, i) => (
-            <div key={i} className="hn-stat">
-              <div className="hn-stat-val">{s.val}</div>
-              <div className="hn-stat-lbl">{s.lbl}</div>
-            </div>
-          ))}
-        </div>}
-
         <section className="hn-tiles">
           {TILES.map((t) => (
             <button
@@ -1406,6 +1972,7 @@ function QuizScreen({ questions, onEnd, answeredCorrectly, recentlySeen, onMarkC
   const [streak,   setStreak]   = useState(0);
   const maxStreakRef = useRef(0); // highest streak reached this game — used on the share card
   const [answered, setAnswered] = useState(0);
+  const [skipped, setSkipped] = useState(0);
   const [lifelines, setLL]      = useState({ ff: true, skip: true });
   const [elim,     setElim]     = useState([]);
   const [phase,    setPhase]    = useState("question");
@@ -1440,6 +2007,7 @@ function QuizScreen({ questions, onEnd, answeredCorrectly, recentlySeen, onMarkC
   const [timerKey, setTimerKey] = useState(0);
   const [timeUp,   setTimeUp]   = useState(false);
   const [cardFlip, setCardFlip] = useState(false);
+  const [qNum, setQNum] = useState(1); // shown number; only bumps when the new question actually appears
 
   const q       = currentQ;
   const catMeta = CAT_META[q?.cat] || { color:"#60a5fa", icon:"🏏" };
@@ -1453,6 +2021,7 @@ function QuizScreen({ questions, onEnd, answeredCorrectly, recentlySeen, onMarkC
       if (!next) { setPhase("complete"); return; }
       currentQIdRef.current = next.id;  // update ref before render so pickNext excludes it immediately
       setCurrentQ(next);
+      setQNum(n => n + 1);
       setPhase("question");
       setTimerKey(k => k + 1);
       inputLockedRef.current = true;
@@ -1504,22 +2073,22 @@ function QuizScreen({ questions, onEnd, answeredCorrectly, recentlySeen, onMarkC
   const useSkip = () => {
     if (!lifelines.skip || phase !== "question" || chosen !== null) return;
     setLL(l => ({ ...l, skip: false }));
-    setAnswered(a => a + 1);
+    setAnswered(a => a + 1); setSkipped(k => k + 1);
     goNext();
   };
 
   // Pass shownThisGame back to parent so next game starts without these questions
-  const finishGame = (sc, corr) => onEnd(sc, corr, shownThisGame.current);
+  const finishGame = (sc, corr, wr) => onEnd(sc, corr, shownThisGame.current, wr, maxStreakRef.current);
 
   if (phase === "gameover") {
     if (shouldShowGate) return <SignInGate onContinue={dismissGate} />;
     if (!readyForResults) return null; // brief moment while adBreak resolves (instant if ads aren't active yet)
-    return <ResultScreen score={score} correct={answered - wrong} total={answered} wrong={wrong} maxStreak={maxStreakRef.current} user={user} reason="gameover" onEnd={() => finishGame(score, answered - wrong)} />;
+    return <ResultScreen score={score} correct={answered - wrong - skipped} total={answered} wrong={wrong} maxStreak={maxStreakRef.current} user={user} reason="gameover" onEnd={() => finishGame(score, answered - wrong - skipped, wrong)} />;
   }
   if (phase === "complete") {
     if (shouldShowGate) return <SignInGate onContinue={dismissGate} />;
     if (!readyForResults) return null;
-    return <ResultScreen score={score} correct={answered} total={answered} wrong={wrong} maxStreak={maxStreakRef.current} user={user} reason="complete" onEnd={() => finishGame(score, answered)} />;
+    return <ResultScreen score={score} correct={answered - wrong - skipped} total={answered} wrong={wrong} maxStreak={maxStreakRef.current} user={user} reason="complete" onEnd={() => finishGame(score, answered - wrong - skipped, wrong)} />;
   }
 
   const livesLeft = MAX_WRONG - wrong;
@@ -1583,7 +2152,7 @@ function QuizScreen({ questions, onEnd, answeredCorrectly, recentlySeen, onMarkC
         </div>
         <div className="qs-ribbon-sep" />
         <div className="qs-ribbon-item">
-          <span className="qs-ribbon-val" style={{ color:"#34d399" }}>{answered - wrong}</span>
+          <span className="qs-ribbon-val" style={{ color:"#34d399" }}>{answered - wrong - skipped}</span>
           <span className="qs-ribbon-lbl">CORRECT</span>
         </div>
         <div className="qs-ribbon-sep" />
@@ -1610,7 +2179,7 @@ function QuizScreen({ questions, onEnd, answeredCorrectly, recentlySeen, onMarkC
 
         {/* Q number strip */}
         <div className="qs-qnum" style={{ color: catMeta.color }}>
-          QUESTION {answered + 1}
+          QUESTION {qNum}
         </div>
 
         {/* Question text */}
@@ -2022,6 +2591,130 @@ function ResultScreen({ score, correct, total, wrong, maxStreak, user, reason, o
 // (excluded from the very next game), so returning players don't see the
 // same questions repeated across separate visits — not just within one
 // continuous play session.
+// ── Leaderboard client ──────────────────────────────────────────────
+// Finished solo matches are sent to the API (which checks them and stores
+// them). If the API is asleep or offline, the match waits in a small queue on
+// this device and is retried later, so a slow server never loses a score.
+const LB_PENDING_PREFIX = "cricketiq_lb_pending_";
+function newMatchId() { return "m" + Date.now().toString(36) + Math.random().toString(36).slice(2, 10); }
+function loadPending(uid) {
+  try { const a = JSON.parse(localStorage.getItem(LB_PENDING_PREFIX + uid) || "[]"); return Array.isArray(a) ? a.slice(-30) : []; } catch { return []; }
+}
+function savePending(uid, arr) { try { localStorage.setItem(LB_PENDING_PREFIX + uid, JSON.stringify(arr.slice(-30))); } catch {} }
+async function lbRequest(path, { method = "GET", user = null, body = null, timeoutMs = 45000 } = {}) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), timeoutMs);
+  try {
+    const headers = {};
+    if (body) headers["Content-Type"] = "application/json";
+    if (user) { try { headers.Authorization = "Bearer " + await user.getIdToken(); } catch {} }
+    const res = await fetch(`${API_BASE_URL}${path}`, { method, headers, body: body ? JSON.stringify(body) : undefined, signal: ctl.signal });
+    let data = null; try { data = await res.json(); } catch {}
+    return { ok: res.ok, status: res.status, data };
+  } catch {
+    return { ok: false, status: 0, data: null };
+  } finally { clearTimeout(timer); }
+}
+let lbFlushing = false;
+async function flushPendingMatches(user) {
+  if (!user || lbFlushing) return;
+  lbFlushing = true;
+  try {
+    for (let guard = 0; guard < 40; guard++) {
+      const q = loadPending(user.uid);
+      if (!q.length) break;
+      const m = q[0];
+      const r = await lbRequest("/api/leaderboard/submit", { method: "POST", user, body: m });
+      const hopeless = r.status >= 400 && r.status < 500 && r.status !== 401 && r.status !== 429;
+      if (r.ok || hopeless) savePending(user.uid, loadPending(user.uid).filter(x => x.matchId !== m.matchId));
+      else break; // offline, server error, expired login or rate limit: keep it and try again later
+    }
+  } finally { lbFlushing = false; }
+}
+function queueMatchForBoard(user, m) { savePending(user.uid, [...loadPending(user.uid), m]); return flushPendingMatches(user); }
+
+const BADGES = [
+  { id:"first-innings", label:"First Innings", description:"Play your first match" },
+  { id:"half-century",  label:"Half Century",  description:"Score 50+ in a single match" },
+  { id:"century",       label:"Century",       description:"Score 100+ in a single match" },
+  { id:"hat-trick",     label:"Hat-trick",     description:"Answer 3 in a row correctly" },
+  { id:"sharp-eye",     label:"Sharp Eye",     description:"Finish a match at 80%+ accuracy" },
+  { id:"marathon",      label:"Marathon",      description:"Play 5 matches" },
+  { id:"on-fire",       label:"On Fire",       description:"Answer 7 in a row correctly" },
+  { id:"know-it-all",   label:"Know-it-all",   description:"Get 100 answers right overall" },
+  { id:"veteran",       label:"Veteran",       description:"Play 25 matches" },
+];
+const BADGE_IDS = BADGES.map(b => b.id);
+const EMPTY_STATS = { gamesPlayed:0, bestScore:0, totalCorrect:0, totalWrong:0, totalPoints:0, pointsGames:0, bestStreak:0, history:[], badges:[] };
+const LS_STATS_PREFIX = "cricketiq_stats_";
+const HISTORY_MAX = 20;
+function cleanStats(o) {
+  const n = v => (Number.isFinite(+v) && +v > 0 ? Math.floor(+v) : 0);
+  const history = Array.isArray(o?.history)
+    ? o.history.filter(h => h && h.date).map(h => ({ date:String(h.date), score:n(h.score), correct:n(h.correct), wrong:n(h.wrong), mode:String(h.mode || "Solo Innings") })).slice(0, HISTORY_MAX)
+    : [];
+  const badges = Array.isArray(o?.badges) ? o.badges.filter(b => BADGE_IDS.includes(b)) : [];
+  const pointsGames = o?.pointsGames != null ? n(o.pointsGames) : (n(o?.totalPoints) > 0 ? n(o?.gamesPlayed) : 0); // older saves had no points total
+  return { gamesPlayed:n(o?.gamesPlayed), bestScore:n(o?.bestScore), totalCorrect:n(o?.totalCorrect), totalWrong:n(o?.totalWrong), totalPoints:n(o?.totalPoints), pointsGames, bestStreak:n(o?.bestStreak), history, badges };
+}
+// Badges follow from the totals, plus any earned earlier that can't be re-derived (Sharp Eye).
+function withBadges(st, extra = []) {
+  const b = new Set([...(st.badges || []), ...extra]);
+  if (st.gamesPlayed >= 1)  b.add("first-innings");
+  if (st.bestScore >= 50)   b.add("half-century");
+  if (st.bestScore >= 100)  b.add("century");
+  if (st.bestStreak >= 3)   b.add("hat-trick");
+  if (st.bestStreak >= 7)   b.add("on-fire");
+  if (st.gamesPlayed >= 5)  b.add("marathon");
+  if (st.gamesPlayed >= 25) b.add("veteran");
+  if (st.totalCorrect >= 100) b.add("know-it-all");
+  return { ...st, badges: BADGE_IDS.filter(id => b.has(id)) };
+}
+function joinHistory(a, b) {
+  const seen = new Set(); const out = [];
+  [...a, ...b].sort((x, y) => (x.date < y.date ? 1 : -1)).forEach(h => { const k = h.date + "|" + h.score; if (!seen.has(k)) { seen.add(k); out.push(h); } });
+  return out.slice(0, HISTORY_MAX);
+}
+// Same account seen twice (this device vs cloud): keep the larger of each number.
+function maxStats(a, b) {
+  a = cleanStats(a); b = cleanStats(b);
+  return withBadges({ gamesPlayed:Math.max(a.gamesPlayed,b.gamesPlayed), bestScore:Math.max(a.bestScore,b.bestScore), totalCorrect:Math.max(a.totalCorrect,b.totalCorrect), totalWrong:Math.max(a.totalWrong,b.totalWrong), totalPoints:Math.max(a.totalPoints,b.totalPoints), pointsGames:Math.max(a.pointsGames,b.pointsGames), bestStreak:Math.max(a.bestStreak,b.bestStreak), history:joinHistory(a.history,b.history), badges:[...a.badges,...b.badges] });
+}
+// Two separate stretches of play (saved + guest games): add them up.
+function mergeStats(a, b) {
+  a = cleanStats(a); b = cleanStats(b);
+  return withBadges({ gamesPlayed:a.gamesPlayed+b.gamesPlayed, bestScore:Math.max(a.bestScore,b.bestScore), totalCorrect:a.totalCorrect+b.totalCorrect, totalWrong:a.totalWrong+b.totalWrong, totalPoints:a.totalPoints+b.totalPoints, pointsGames:a.pointsGames+b.pointsGames, bestStreak:Math.max(a.bestStreak,b.bestStreak), history:joinHistory(a.history,b.history), badges:[...a.badges,...b.badges] });
+}
+function recordMatch(prev, r) {
+  prev = cleanStats(prev);
+  const played = r.correct + r.wrong;
+  const next = {
+    gamesPlayed: prev.gamesPlayed + 1,
+    bestScore: Math.max(prev.bestScore, r.score),
+    totalCorrect: prev.totalCorrect + r.correct,
+    totalWrong: prev.totalWrong + r.wrong,
+    totalPoints: prev.totalPoints + r.score,
+    pointsGames: prev.pointsGames + 1,
+    bestStreak: Math.max(prev.bestStreak, r.bestStreak || 0),
+    history: [{ date: new Date().toISOString(), score: r.score, correct: r.correct, wrong: r.wrong, mode: r.mode || "Solo Innings" }, ...prev.history].slice(0, HISTORY_MAX),
+    badges: prev.badges,
+  };
+  return withBadges(next, played >= 4 && r.correct / played >= 0.8 ? ["sharp-eye"] : []);
+}
+function loadLocalStats(uid) {
+  try { return cleanStats(JSON.parse(localStorage.getItem(LS_STATS_PREFIX + uid) || "{}")); } catch { return cleanStats({}); }
+}
+function saveLocalStats(uid, st) {
+  try { localStorage.setItem(LS_STATS_PREFIX + uid, JSON.stringify(cleanStats(st))); } catch {}
+}
+// Cloud copy at users/{uid}. Needs the updated Firestore rules; if they
+// aren't published yet this fails silently and the local copy still works.
+async function loadCloudStats(uid) {
+  try { const snap = await getDoc(doc(db, "users", uid)); return snap.exists() ? cleanStats(snap.data().stats) : null; } catch { return null; }
+}
+async function saveCloudStats(uid, st) {
+  try { await setDoc(doc(db, "users", uid), { stats: cleanStats(st), updatedAt: serverTimestamp() }, { merge: true }); } catch {}
+}
 const LS_CORRECT_KEY = "cricketiq_correct_ids";
 const LS_RECENT_KEY  = "cricketiq_recent_ids";
 const LS_SEEN_SIGNIN_KEY = "cricketiq_seen_signin_prompt"; // "1" once shown, whether signed in or skipped
@@ -2061,7 +2754,7 @@ export default function App() {
   const [activeRoomCode, setActiveRoomCode] = useState(null);
   const [answered, setAnswered] = useState(() => loadIdSet(LS_CORRECT_KEY)); // correctly answered — excluded forever
   const [recentlySeen, setRecentlySeen] = useState(() => loadIdSet(LS_RECENT_KEY)); // all shown last game — excluded next game
-  const [stats, setStats]       = useState({ gamesPlayed:0, bestScore:0, totalCorrect:0 });
+  const [stats, setStats]       = useState(() => cleanStats({}));
 
   // Persist to localStorage whenever these change, so a returning player
   // (new tab, reopened browser, different day) keeps getting fresh questions.
@@ -2073,26 +2766,6 @@ export default function App() {
   // lose). Never asked again after that — whether they signed in or skipped.
   const [user, setUser] = useState(null); // Firebase user object, or null
   const [authReady, setAuthReady] = useState(false); // true once Firebase has checked for an existing session
-  const [fontsReady, setFontsReady] = useState(false); // true once Bebas Neue has actually finished loading
-  useEffect(() => {
-    let cancelled = false;
-    waitForFonts().finally(() => { if (!cancelled) setFontsReady(true); });
-    // Safety fallback: if font loading somehow hangs (e.g. blocked request),
-    // don't leave the splash screen blank forever — show it with whatever
-    // font is available after a short wait.
-    const fallback = setTimeout(() => { if (!cancelled) setFontsReady(true); }, 1500);
-    return () => { cancelled = true; clearTimeout(fallback); };
-  }, []);
-
-  // Guarantees the splash screen shows for at least 2 seconds even when
-  // everything else (questions, auth, fonts) finishes loading faster than
-  // that — otherwise on a fast connection it can flash by almost instantly.
-  const [minSplashElapsed, setMinSplashElapsed] = useState(false);
-  useEffect(() => {
-    const t = setTimeout(() => setMinSplashElapsed(true), 2000);
-    return () => clearTimeout(t);
-  }, []);
-
   const [hasSeenSignInPrompt, setHasSeenSignInPrompt] = useState(() => loadFlag(LS_SEEN_SIGNIN_KEY));
 
   useEffect(() => {
@@ -2103,6 +2776,30 @@ export default function App() {
     });
     return unsubscribe;
   }, []);
+
+  // Real numbers per account. On sign-in: take the bigger of the local and
+  // cloud copies, add any games played as a guest this visit, then save back.
+  const guestStatsRef = useRef(cleanStats({}));
+  const guestMatchesRef = useRef([]); // matches played before logging in; sent to the leaderboard once they log in
+  useEffect(() => {
+    if (!user) { setStats(cleanStats({})); return; }
+    const uid = user.uid;
+    let cancelled = false;
+    const local = loadLocalStats(uid);
+    const guest = guestStatsRef.current; guestStatsRef.current = cleanStats({});
+    guestMatchesRef.current.forEach(m => savePending(uid, [...loadPending(uid), m]));
+    guestMatchesRef.current = [];
+    flushPendingMatches(user);
+    setStats(mergeStats(local, guest));
+    (async () => {
+      const cloud = await loadCloudStats(uid);
+      if (cancelled) return;
+      const merged = mergeStats(cloud ? maxStats(cloud, local) : local, guest);
+      setStats(prev => maxStats(prev, merged));
+      saveLocalStats(uid, merged); saveCloudStats(uid, merged);
+    })();
+    return () => { cancelled = true; };
+  }, [user?.uid]);
 
   const markSignInPromptSeen = () => {
     setHasSeenSignInPrompt(true);
@@ -2180,7 +2877,7 @@ export default function App() {
 @keyframes lightSweep{0%,100%{opacity:0.06}50%{opacity:0.14}}
 
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
-html,body{height:100%;background:#080B16}
+html,body{min-height:100%;background:#080B16}
 body{font-family:var(--f-body);color:#F5F7FF;overflow-x:hidden;text-size-adjust:100%;-webkit-text-size-adjust:100%;-moz-text-size-adjust:100%}
 button{font-family:inherit;cursor:pointer;border:none;outline:none;background:none}
 button:disabled{cursor:not-allowed}
@@ -2292,6 +2989,7 @@ body{display:block !important;place-items:initial !important}
 .hn-login-pill{padding:8px 18px;border-radius:999px;border:1px solid rgba(200,255,77,0.6);color:#C8FF4D;font-size:14px;font-weight:600;transition:background .2s,color .2s}
 @media (hover:hover){.hn-login-pill:hover{background:#C8FF4D;color:#0B1020}}
 .hn-login-pill:disabled{opacity:.6}
+.hn-login-pill.hn-pending{visibility:hidden}
 .hn-burger{width:40px;height:40px;border-radius:50%;border:1px solid #2A3558;color:#F5F7FF;font-size:16px;display:grid;place-items:center}
 .hn-drawer{width:100%;padding:12px clamp(16px,4vw,56px) 16px;display:grid;grid-template-columns:1fr 1fr;gap:8px;border-top:1px solid rgba(60,75,120,0.6);animation:fadeIn .2s ease both}
 .hn-drawer-item{display:flex;align-items:center;justify-content:space-between;padding:12px 14px;border-radius:12px;border:1px solid rgba(60,75,120,0.7);font-size:14px;color:#9AA5C4;text-align:left}
@@ -2313,7 +3011,13 @@ body{display:block !important;place-items:initial !important}
 .hn-cta-ghost{padding:16px 26px;border-radius:999px;border:1px solid #2A3558;color:#F5F7FF;font-family:var(--f-disp);font-size:22px;letter-spacing:2px;transition:border-color .2s,color .2s}
 @media (hover:hover){.hn-cta-ghost:hover{border-color:rgba(200,255,77,0.7);color:#C8FF4D}}
 .hn-signin{max-width:360px}
-.hn-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.hn-stats-wrap{display:flex;flex-direction:column;gap:12px}
+.hn-stats-label{margin:0;font-size:11px;font-weight:600;letter-spacing:3px;color:#9AA5C4;text-align:center}
+.hn-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.hn-stats .hn-stat{padding:16px 4px;border-radius:16px}
+.hn-stats .hn-stat-val{font-size:30px}
+.hn-stats .hn-stat-lbl{font-size:9px;letter-spacing:1.6px}
+.hn-stats .hn-stat:nth-child(4) .hn-stat-val{color:#F87171}
 .hn-stat{padding:18px 8px;text-align:center;border-radius:18px;background:rgba(16,26,51,0.78);border:1px solid rgba(60,75,120,0.8);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
 .hn-stat-val{font-family:var(--f-disp);font-size:38px;line-height:1;color:#C8FF4D}
 .hn-stat-lbl{margin-top:6px;font-size:10px;letter-spacing:2.5px;color:#9AA5C4}
@@ -2755,7 +3459,7 @@ body::before{content:'';position:fixed;inset:0;background:radial-gradient(60% 40
 .sg-skip{color:#9AA5C4}
 
 /* play-mode modal */
-.pm-overlay{background:rgba(4,8,16,0.6)}
+.pm-overlay{background:rgba(3,5,12,0.92);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
 .pm-modal{background:rgba(16,26,51,0.95);border:1px solid rgba(43,55,88,0.9);border-radius:24px;max-width:380px;box-shadow:0 30px 80px -20px rgba(0,0,0,0.7)}
 .pm-title{font-size:26px;letter-spacing:.04em;color:#F5F7FF}
 .pm-card{border-radius:20px;padding:16px 18px}
@@ -2791,21 +3495,194 @@ body::before{content:'';position:fixed;inset:0;background:radial-gradient(60% 40
 .hs-signin-error{font-size:13px;color:#F87171;max-width:340px}
 .sg-error{font-size:13px;max-width:340px}
 @media (max-width:480px){.sg-google-btn{min-height:60px;font-size:17px}}
-      `}</style>
 
-      {(questions === null || !authReady || !fontsReady || !minSplashElapsed) && !loadError && (
-        <div className="hs-root">
-          <div className="hs-content hs-in">
-            <div className="hs-logo-block">
-              <div className="hs-ball-wrap">
-                <LogoMark className="hs-ball" size={84} />
-                <div className="hs-ball-glow" />
-              </div>
-              <h1 className="hs-title">CRICKET<span>IQ</span></h1>
-            </div>
-          </div>
-        </div>
-      )}
+/* Page background — fixes the grey band under long pages on phones.
+   Cause: the Vite template sets :root{background-color:#242424}. :root outranks
+   a plain "html" rule, so the grey stayed on the page canvas, and because the
+   body was exactly one screen tall (height:100%), anything scrolled past it
+   showed grey. Force the colour on :root itself and let the body grow. */
+:root{background-color:#080B16!important;color-scheme:dark}
+html,body{background:#080B16!important;min-height:100%;height:auto!important}
+      
+/* ── You / Career page ── */
+.pf-main{position:relative;z-index:1;width:100%;max-width:1040px;margin:0 auto;padding:36px calc(clamp(16px,4vw,32px) + env(safe-area-inset-right,0px)) calc(64px + env(safe-area-inset-bottom,0px)) calc(clamp(16px,4vw,32px) + env(safe-area-inset-left,0px))}
+@keyframes pfUp{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+.pf-reveal{animation:pfUp .5s cubic-bezier(.22,1,.36,1) both}
+.pf-head{display:flex;align-items:center;gap:18px}
+.pf-avatar{width:80px;height:80px;flex-shrink:0;border-radius:18px;background:rgba(200,255,77,0.14);display:grid;place-items:center;overflow:hidden;font-family:var(--f-disp);font-size:44px;color:#C8FF4D;box-shadow:0 0 36px rgba(200,255,77,0.22)}
+.pf-avatar img{width:100%;height:100%;object-fit:cover}
+.pf-head-text{min-width:0}
+.pf-h1{margin:0;font-family:var(--f-disp);font-weight:400;font-size:clamp(30px,7vw,50px);line-height:1.05;color:#F5F7FF;letter-spacing:.5px;text-transform:uppercase;overflow-wrap:anywhere}
+.pf-sub{margin:6px 0 0;font-size:14px;color:#9AA5C4}
+.pf-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-top:32px}
+.pf-grid-sm{margin-top:12px}
+@media (min-width:768px){.pf-grid{grid-template-columns:repeat(4,1fr)}}
+.pf-stat{padding:20px;border-radius:20px;background:rgba(16,26,51,0.78);border:1px solid rgba(43,55,88,0.8);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);transition:transform .25s,border-color .25s}
+@media (hover:hover){.pf-stat:hover{transform:translateY(-3px);border-color:rgba(200,255,77,0.35)}}
+.pf-stat-lbl{font-size:12px;letter-spacing:2.5px;text-transform:uppercase;color:#9AA5C4}
+.pf-stat-val{margin-top:4px;font-family:var(--f-disp);font-size:42px;line-height:1.15;color:#C8FF4D;font-variant-numeric:tabular-nums}
+.pf-stat-sm{padding:16px 20px}
+.pf-stat-sm .pf-stat-val{font-size:30px;color:#F5F7FF}
+.pf-stat-val.pf-good{color:#4ADE80}
+.pf-stat-val.pf-bad{color:#F87171}
+.pf-section{margin-top:44px}
+.pf-h2{font-family:var(--f-disp);font-weight:400;font-size:32px;line-height:1.1;color:#F5F7FF;display:flex;align-items:baseline;gap:12px}
+.pf-count{font-family:var(--f-body);font-size:13px;letter-spacing:1px;color:#9AA5C4}
+.pf-badges{margin-top:18px;display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+@media (min-width:900px){.pf-badges{grid-template-columns:repeat(3,1fr);gap:16px}}
+@keyframes pfPop{0%{opacity:0;transform:perspective(700px) translateY(18px) scale(.86)}60%{opacity:1;transform:perspective(700px) translateY(-4px) scale(1.03)}100%{opacity:1;transform:perspective(700px)}}
+@keyframes pfFloat{from{transform:translateY(0)}to{transform:translateY(-6px)}}
+@keyframes pfSweep{0%,55%{transform:translateX(-130%)}100%{transform:translateX(130%)}}
+@keyframes pfGlow{0%,100%{opacity:.45;transform:scale(.92)}50%{opacity:.9;transform:scale(1.06)}}
+.pf-bcard{position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:22px 14px 18px;border-radius:22px;border:1px solid rgba(43,55,88,0.9);background:linear-gradient(180deg,rgba(16,26,51,0.7),rgba(8,11,22,0.9));color:#F5F7FF;cursor:pointer;transform-style:preserve-3d;transform:perspective(700px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));transition:transform .18s ease-out,border-color .25s,box-shadow .25s;animation:pfPop .7s cubic-bezier(.22,1,.36,1) backwards;animation-delay:calc(var(--i)*70ms + 380ms);-webkit-tap-highlight-color:transparent}
+.pf-bcard-glare{position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;transition:opacity .25s;background:radial-gradient(circle at var(--mx,50%) var(--my,0%),rgba(255,255,255,.2),transparent 55%)}
+@media (hover:hover){.pf-bcard:hover{border-color:var(--c1)}.pf-bcard:hover .pf-bcard-glare{opacity:1}}
+.pf-bcard:active{transform:perspective(700px) scale(.97)}
+.pf-bcard-on{border-color:color-mix(in srgb,var(--c1) 55%,transparent);box-shadow:0 0 34px -6px color-mix(in srgb,var(--c1) 55%,transparent),inset 0 0 40px -22px var(--c1);background:linear-gradient(180deg,color-mix(in srgb,var(--c2) 38%,#101A33),rgba(8,11,22,0.92))}
+.pf-bcard-on::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(115deg,transparent 38%,rgba(255,255,255,.16) 50%,transparent 62%);animation:pfSweep 4.2s ease-in-out infinite;animation-delay:calc(var(--i)*400ms)}
+.pf-bcard-medal{position:relative;display:grid;place-items:center;margin-bottom:6px}
+.pf-bcard-on .pf-bcard-medal::before{content:"";position:absolute;width:130px;height:130px;border-radius:50%;background:radial-gradient(circle,var(--c1),transparent 68%);filter:blur(16px);animation:pfGlow 3.2s ease-in-out infinite}
+.pf-bcard-on .pf-medal{position:relative;animation:pfFloat 3s ease-in-out infinite alternate;animation-delay:calc(var(--i)*250ms);filter:drop-shadow(0 6px 10px rgba(0,0,0,.5))}
+.pf-medal-off{position:relative}
+.pf-bcard-name{font-family:var(--f-disp);font-size:22px;line-height:1.1;letter-spacing:.5px}
+.pf-bcard-desc{font-size:12px;line-height:1.4;color:#9AA5C4;min-height:34px}
+.pf-chip{margin-top:4px;padding:5px 12px;border-radius:999px;font-size:10px;font-weight:700;letter-spacing:2px;color:#0B1020;background:linear-gradient(90deg,var(--c1),color-mix(in srgb,var(--c1) 60%,#fff))}
+.pf-chip-off{background:rgba(43,55,88,.8);color:#9AA5C4}
+.pf-prog{margin-top:4px;width:100%;display:flex;flex-direction:column;gap:5px;align-items:center}
+.pf-prog-bar{display:block;width:80%;height:6px;border-radius:99px;background:rgba(43,55,88,.8);overflow:hidden}
+.pf-prog-bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--c2),var(--c1))}
+.pf-prog-lg{width:100%;height:10px}
+.pf-prog-txt{font-size:11px;letter-spacing:1px;color:#9AA5C4}
+.pf-mo-overlay{position:fixed;inset:0;z-index:70;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(3,5,12,0.9);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);animation:pfFade .2s ease both}
+@keyframes pfFade{from{opacity:0}to{opacity:1}}
+@keyframes pfModal{from{opacity:0;transform:translateY(16px) scale(.94)}to{opacity:1;transform:none}}
+.pf-mo-card{position:relative;width:100%;max-width:380px;padding:28px 24px 26px;border-radius:28px;text-align:center;border:1px solid color-mix(in srgb,var(--c1) 45%,transparent);background:linear-gradient(180deg,color-mix(in srgb,var(--c2) 40%,#101A33),#080B16);box-shadow:0 0 80px -10px color-mix(in srgb,var(--c1) 45%,transparent);animation:pfModal .35s cubic-bezier(.22,1,.36,1) both}
+.pf-mo-x{position:absolute;top:14px;right:14px;width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.08);color:#F5F7FF;font-size:14px}
+.pf-mo-stage{position:relative;height:210px;display:grid;place-items:center;transform-style:preserve-3d;transform:perspective(700px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));transition:transform .15s ease-out}
+.pf-mo-glow{position:absolute;width:240px;height:240px;border-radius:50%;background:radial-gradient(circle,var(--c1),transparent 66%);filter:blur(26px);opacity:.55;animation:pfGlow 3s ease-in-out infinite}
+@keyframes pfSpin{from{transform:rotateY(-540deg) scale(.4);opacity:0}to{transform:none;opacity:1}}
+.pf-mo-medal{position:relative;animation:pfSpin 1s cubic-bezier(.22,1,.36,1) both;filter:drop-shadow(0 10px 18px rgba(0,0,0,.55))}
+@keyframes pfBurst{0%{transform:translate(0,0) scale(.3);opacity:1}100%{transform:translate(var(--x),var(--y)) scale(1) rotate(260deg);opacity:0}}
+.pf-bit{position:absolute;left:50%;top:50%;border-radius:2px;opacity:0;animation:pfBurst 1.1s cubic-bezier(.15,.8,.3,1) .35s both}
+.pf-mo-state{margin-top:10px;font-size:11px;font-weight:700;letter-spacing:4px;color:var(--c1)}
+.pf-mo-name{margin-top:6px;font-family:var(--f-disp);font-weight:400;font-size:38px;line-height:1.05;color:#F5F7FF}
+.pf-mo-desc{margin-top:6px;font-size:14px;color:#9AA5C4}
+.pf-mo-prog{margin-top:18px;display:flex;flex-direction:column;gap:8px;align-items:center}
+.pf-mo-hint{margin-top:16px;font-size:13px;color:#9AA5C4}
+.pf-rs-card{width:100%;max-width:360px;padding:28px 24px 24px;border-radius:24px;text-align:center;border:1px solid rgba(248,113,113,.4);background:linear-gradient(180deg,#101A33,#080B16);box-shadow:0 0 60px -14px rgba(248,113,113,.4);animation:pfModal .3s cubic-bezier(.22,1,.36,1) both}
+.pf-rs-title{font-family:var(--f-disp);font-size:28px;letter-spacing:1px;color:#F5F7FF}
+.pf-rs-body{margin-top:10px;font-size:14px;line-height:1.55;color:#9AA5C4}
+.pf-rs-actions{margin-top:22px;display:flex;gap:10px}
+.pf-rs-actions button{flex:1;padding:14px 10px;border-radius:999px;font-family:var(--f-disp);font-size:17px;letter-spacing:1.2px;transition:transform .15s}
+.pf-rs-actions button:active{transform:scale(.97)}
+.pf-rs-no{background:#C8FF4D;color:#0B1020}
+.pf-rs-yes{background:rgba(248,113,113,.14);color:#F87171;border:1px solid rgba(248,113,113,.5)}
+.pf-empty{margin-top:16px;padding:40px 20px;border-radius:20px;border:1px dashed rgba(60,75,120,0.9);text-align:center;color:#9AA5C4}
+.pf-cta{margin-top:18px;padding:14px 28px;border-radius:999px;background:#C8FF4D;color:#0B1020;font-family:var(--f-disp);font-size:20px;letter-spacing:1.5px;box-shadow:0 0 28px rgba(200,255,77,0.28);transition:transform .15s}
+.pf-cta:active{transform:scale(.97)}
+.pf-list{margin-top:16px;display:flex;flex-direction:column;gap:8px}
+@keyframes pfRow{from{opacity:0;transform:translateX(-14px)}to{opacity:1;transform:none}}
+.pf-row{display:flex;align-items:center;gap:16px;padding:12px 16px;border-radius:14px;border:1px solid rgba(43,55,88,0.9);animation:pfRow .4s ease both}
+.pf-row-main{min-width:0;flex:1}
+.pf-row-mode{font-size:14px;font-weight:500;color:#F5F7FF;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pf-row-meta{margin-top:2px;font-size:12px;color:#9AA5C4}
+.pf-bar{width:96px;height:8px;border-radius:99px;background:rgba(43,55,88,0.7);overflow:hidden;flex-shrink:0}
+.pf-bar>div{height:100%;border-radius:99px;background:#C8FF4D;transition:width .7s ease}
+.pf-row-score{width:48px;text-align:right;font-family:var(--f-disp);font-size:22px;color:#F5F7FF;font-variant-numeric:tabular-nums}
+@media (max-width:520px){.pf-bar{display:none}.pf-avatar{width:64px;height:64px;font-size:34px}}
+.pf-reset{margin-top:40px;display:inline-flex;align-items:center;gap:8px;font-size:13px;color:#9AA5C4;transition:color .2s}
+.pf-reset:hover{color:#F87171}
+.pf-login{margin-top:32px;padding:32px 24px;border-radius:22px;background:rgba(16,26,51,0.78);border:1px solid rgba(43,55,88,0.8);text-align:center;display:flex;flex-direction:column;align-items:center;gap:12px}
+.pf-login-title{font-family:var(--f-disp);font-size:30px;color:#F5F7FF}
+.pf-login-body{max-width:460px;font-size:14px;line-height:1.55;color:#9AA5C4}
+.pf-login-btn{margin-top:8px;padding:16px 32px;border-radius:999px;background:#fff;color:#0B1020;font-family:var(--f-body);font-size:15px;font-weight:600;letter-spacing:.5px;box-shadow:0 0 28px rgba(200,255,77,0.25)}
+.pf-login-btn:disabled{opacity:.6}
+.pf-login-err{font-size:13px;color:#F87171}
+@media (prefers-reduced-motion:reduce){.pf-reveal,.pf-row,.pf-bcard,.pf-bcard-on::after,.pf-bcard-on .pf-medal,.pf-bcard-medal::before,.pf-mo-medal,.pf-bit,.pf-mo-glow{animation:none!important}.pf-bcard{opacity:1}}
+
+/* ── Ranks / Leaderboard page ── */
+.rk-main{position:relative;z-index:1;width:100%;max-width:820px;margin:0 auto;padding:36px calc(clamp(16px,4vw,28px) + env(safe-area-inset-right,0px)) calc(64px + env(safe-area-inset-bottom,0px)) calc(clamp(16px,4vw,28px) + env(safe-area-inset-left,0px))}
+@keyframes rkUp{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+.rk-reveal{animation:rkUp .5s cubic-bezier(.22,1,.36,1) both}
+.rk-h1{margin:0;font-family:var(--f-disp);font-weight:400;font-size:clamp(38px,9vw,62px);line-height:1.05;letter-spacing:.5px;color:#F5F7FF}
+.rk-sub{margin:8px 0 0;font-size:14px;color:#9AA5C4}
+.rk-tabs{position:relative;margin-top:24px;display:grid;grid-template-columns:repeat(3,1fr);width:100%;max-width:380px;padding:4px;border-radius:999px;background:rgba(16,26,51,0.78);border:1px solid rgba(43,55,88,0.8)}
+.rk-tab-ind{position:absolute;top:4px;bottom:4px;left:4px;width:calc((100% - 8px) / 3);border-radius:999px;background:#C8FF4D;box-shadow:0 0 22px rgba(200,255,77,0.35);transition:transform .32s cubic-bezier(.22,1,.36,1)}
+.rk-tab{position:relative;z-index:1;padding:10px 6px;border-radius:999px;font-size:13px;font-weight:600;color:#9AA5C4;transition:color .2s}
+.rk-tab-on{color:#0B1020}
+.rk-meta{margin-top:14px;display:flex;align-items:center;gap:8px;font-size:12px;letter-spacing:1px;text-transform:uppercase;color:#9AA5C4;min-height:28px}
+.rk-dot{opacity:.5}
+.rk-refresh{margin-left:auto;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;color:#9AA5C4;background:rgba(255,255,255,.05);transition:color .2s,background .2s}
+.rk-refresh:hover{color:#C8FF4D;background:rgba(200,255,77,.1)}
+.rk-refresh:disabled{opacity:.7}
+@keyframes rkSpin{to{transform:rotate(360deg)}}
+.rk-spin svg{animation:rkSpin .8s linear infinite}
+.rk-podium{margin-top:30px;display:grid;grid-template-columns:repeat(3,1fr);align-items:end;gap:10px}
+@keyframes rkRise{from{opacity:0;transform:translateY(30px)}to{opacity:1;transform:none}}
+.rk-slot{position:relative;min-width:0;text-align:center;display:flex;flex-direction:column;align-items:center;animation:rkRise .6s cubic-bezier(.22,1,.36,1) both}
+.rk-av{width:56px;height:56px;border-radius:50%;flex-shrink:0;display:inline-grid;place-items:center;overflow:hidden;background:rgba(200,255,77,.14);color:#C8FF4D;font-family:var(--f-disp);font-size:26px;border:2px solid transparent}
+.rk-av img{width:100%;height:100%;object-fit:cover}
+.rk-av-ghost{background:transparent;border:2px dashed rgba(60,75,120,.9);color:#4B5675}
+.rk-av-me{border-color:#C8FF4D;box-shadow:0 0 0 3px rgba(200,255,77,.2),0 0 26px rgba(200,255,77,.55)}
+.rk-slot-name{width:100%;margin:8px 0 0;font-family:var(--f-disp);font-size:19px;line-height:1.15;color:#F5F7FF;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rk-slot-sub{margin:2px 0 0;font-size:11px;color:#9AA5C4;white-space:nowrap}
+.rk-block{position:relative;width:100%;margin-top:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border-radius:16px 16px 0 0;border:1px solid rgba(60,75,120,.8);border-bottom:0;background:linear-gradient(0deg,rgba(200,255,77,.16),rgba(16,26,51,0))}
+.rk-slot-0 .rk-block{height:150px}
+.rk-slot-1 .rk-block{height:112px}
+.rk-slot-2 .rk-block{height:84px}
+.rk-block-pts{margin:0;font-family:var(--f-disp);font-size:30px;line-height:1;color:#C8FF4D;font-variant-numeric:tabular-nums}
+.rk-block-rank{margin:0;font-size:11px;letter-spacing:2.5px;text-transform:uppercase;color:#9AA5C4}
+.rk-crown{color:#FBBF24;margin-bottom:2px;display:inline-flex;filter:drop-shadow(0 0 8px rgba(251,191,36,.5))}
+.rk-slot-empty{opacity:.75}
+.rk-slot-empty .rk-block{background:transparent;border-style:dashed;border-color:rgba(60,75,120,.7)}
+.rk-slot-empty .rk-block-rank{font-size:15px;color:#4B5675}
+@keyframes rkShimmer{0%,100%{opacity:.45}50%{opacity:.8}}
+.rk-shimmer{animation:rkShimmer 1.4s ease-in-out infinite}
+.rk-slot-me .rk-block{border-color:#C8FF4D;background:linear-gradient(0deg,rgba(200,255,77,.34),rgba(200,255,77,.06));box-shadow:0 0 34px -4px rgba(200,255,77,.55),inset 0 0 24px -10px rgba(200,255,77,.6)}
+.rk-slot-me .rk-slot-name{color:#C8FF4D}
+.rk-you{position:absolute;top:-12px;left:50%;transform:translateX(-50%);z-index:2;padding:3px 9px;border-radius:999px;background:#C8FF4D;color:#0B1020;font-size:10px;font-weight:800;letter-spacing:2px;box-shadow:0 0 16px rgba(200,255,77,.6)}
+.rk-you-inline{position:static;transform:none;display:inline-block;margin-left:8px;vertical-align:middle;padding:2px 7px;font-size:9px;box-shadow:none}
+.rk-slow{margin-top:14px;text-align:center;font-size:13px;color:#9AA5C4}
+.rk-stale{margin-top:12px;font-size:12px;color:#FBBF24}
+.rk-hint{margin-top:18px;padding:18px 20px;border-radius:18px;text-align:center;border:1px dashed rgba(60,75,120,.9);background:rgba(16,26,51,.4)}
+.rk-hint-title{margin:0;font-family:var(--f-disp);font-size:22px;color:#F5F7FF}
+.rk-hint-body{margin:6px 0 0;font-size:13px;line-height:1.5;color:#9AA5C4}
+.rk-link{margin-top:12px;padding:10px 20px;border-radius:999px;border:1px solid rgba(200,255,77,.5);color:#C8FF4D;font-size:12px;font-weight:700;letter-spacing:2px}
+.rk-list{margin-top:20px;border-radius:20px;overflow:hidden;border:1px solid rgba(43,55,88,.9);background:rgba(16,26,51,.4)}
+@keyframes rkRow{from{opacity:0;transform:translateX(-14px)}to{opacity:1;transform:none}}
+.rk-row{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid rgba(43,55,88,.7);animation:rkRow .4s ease both;transition:background .2s}
+.rk-row:last-child{border-bottom:0}
+@media (hover:hover){.rk-row:not(.rk-row-me):hover{background:rgba(255,255,255,.03)}}
+.rk-row .rk-av{width:38px;height:38px;font-size:17px}
+.rk-row-rank{width:28px;font-family:var(--f-disp);font-size:20px;color:#9AA5C4;font-variant-numeric:tabular-nums}
+.rk-row-main{min-width:0;flex:1}
+.rk-row-name{margin:0;font-size:14px;font-weight:600;color:#F5F7FF;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rk-row-meta{margin:2px 0 0;font-size:12px;color:#9AA5C4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rk-row-acc{width:44px;text-align:right;font-size:12px;color:#9AA5C4;font-variant-numeric:tabular-nums}
+.rk-row-pts{width:64px;text-align:right;font-family:var(--f-disp);font-size:22px;color:#F5F7FF;font-variant-numeric:tabular-nums}
+.rk-row-me{border:0;background:linear-gradient(90deg,rgba(200,255,77,.2),rgba(200,255,77,.05));box-shadow:inset 0 0 0 1.5px #C8FF4D,0 0 28px -6px rgba(200,255,77,.6);position:relative;z-index:1}
+.rk-row-me .rk-row-rank,.rk-row-me .rk-row-pts,.rk-row-me .rk-row-name{color:#C8FF4D}
+.rk-panel{margin-top:20px;padding:18px 20px;border-radius:20px;border:1px solid rgba(43,55,88,.9);background:rgba(16,26,51,.78)}
+.rk-panel-title{margin:0;font-family:var(--f-disp);font-size:22px;color:#F5F7FF}
+.rk-panel-body{margin:4px 0 0;font-size:13px;line-height:1.5;color:#9AA5C4}
+.rk-error{text-align:center;margin-top:30px;padding:30px 20px}
+.rk-me-panel{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.rk-me-text{min-width:0;flex:1 1 200px}
+.rk-me-ranked{border-color:#C8FF4D;background:linear-gradient(90deg,rgba(200,255,77,.18),rgba(200,255,77,.04));box-shadow:0 0 0 1px rgba(200,255,77,.5),0 0 40px -8px rgba(200,255,77,.55)}
+.rk-me-label{margin:0;font-size:10px;font-weight:700;letter-spacing:3px;color:#C8FF4D}
+.rk-me-rank{margin:2px 0 0;font-family:var(--f-disp);font-size:38px;line-height:1.05;color:#C8FF4D}
+.rk-me-rank span{font-family:var(--f-body);font-size:13px;color:#9AA5C4;letter-spacing:.5px}
+.rk-me-pts{font-family:var(--f-disp);font-size:36px;line-height:1;color:#C8FF4D;text-align:right;font-variant-numeric:tabular-nums}
+.rk-me-pts small{display:block;font-family:var(--f-body);font-size:10px;letter-spacing:2.5px;color:#9AA5C4;margin-top:3px}
+.rk-btn{padding:13px 24px;border-radius:999px;background:#C8FF4D;color:#0B1020;font-family:var(--f-disp);font-size:17px;letter-spacing:1.3px;box-shadow:0 0 24px rgba(200,255,77,.25);transition:transform .15s}
+.rk-btn:active{transform:scale(.97)}
+.rk-btn:disabled{opacity:.6}
+.rk-btn-white{background:#fff;font-family:var(--f-body);font-size:14px;font-weight:600;letter-spacing:.5px}
+.rk-err{width:100%;margin:0;font-size:13px;color:#F87171}
+.rk-foot{margin:26px 0 0;text-align:center;font-size:11px;line-height:1.6;color:#6B7699}
+@media (max-width:520px){.rk-av{width:46px;height:46px;font-size:21px}.rk-slot-name{font-size:16px}.rk-block-pts{font-size:25px}.rk-row-acc{display:none}.rk-podium{gap:6px}}
+@media (prefers-reduced-motion:reduce){.rk-reveal,.rk-slot,.rk-row,.rk-shimmer,.rk-spin svg{animation:none!important}.rk-tab-ind{transition:none}}
+`}</style>
 
       {loadError && (
         <div className="hs-root">
@@ -2830,12 +3707,15 @@ body::before{content:'';position:fixed;inset:0;background:radial-gradient(60% 40
         </div>
       )}
 
-      {questions !== null && authReady && fontsReady && minSplashElapsed && screen === "home" && (
+      {!loadError && screen === "home" && (
         <HomeScreen
           onStart={() => setShowPlayModeModal(true)}
           onRooms={() => setScreen("room")}
+          onProfile={() => setScreen("profile")}
+          onRanks={() => setScreen("ranks")}
           stats={stats}
-          totalQuestions={questions.length}
+          totalQuestions={questions ? questions.length : 0}
+          authReady={authReady}
           user={user}
           onSignOut={() => signOut(auth)}
           showSignInLink={hasSeenSignInPrompt}
@@ -2850,9 +3730,37 @@ body::before{content:'';position:fixed;inset:0;background:radial-gradient(60% 40
         />
       )}
 
+      {screen === "profile" && (
+        <ProfileScreen
+          stats={stats}
+          user={user}
+          authReady={authReady}
+          onHub={() => setScreen("home")}
+          onRooms={() => setScreen("room")}
+          onRanks={() => setScreen("ranks")}
+          onPlay={() => setShowPlayModeModal(true)}
+          onSignOut={() => { signOut(auth); setScreen("home"); }}
+          onReset={() => { const z = cleanStats({}); setStats(z); if (user) { saveLocalStats(user.uid, z); saveCloudStats(user.uid, z); savePending(user.uid, []); lbRequest("/api/leaderboard/me", { method: "DELETE", user }); } }}
+        />
+      )}
+
+      {screen === "ranks" && (
+        <RanksScreen
+          user={user}
+          authReady={authReady}
+          onHub={() => setScreen("home")}
+          onRooms={() => setScreen("room")}
+          onProfile={() => setScreen("profile")}
+          onPlay={() => setShowPlayModeModal(true)}
+          onSignOut={() => { signOut(auth); setScreen("home"); }}
+        />
+      )}
+
       {screen === "room" && (
         <RoomScreen
           user={user}
+          onProfile={() => setScreen("profile")}
+          onRanks={() => setScreen("ranks")}
           onExit={() => setScreen("home")}
           onSolo={() => setScreen("quiz")}
           onSignOut={() => signOut(auth)}
@@ -2898,9 +3806,19 @@ body::before{content:'';position:fixed;inset:0;background:radial-gradient(60% 40
         <QuizScreen
           key={stats.gamesPlayed}
           questions={questions}
-          onEnd={(score, correct, seenIds) => {
+          onEnd={(score, correct, seenIds, wrongCount = 0, bestStreak = 0) => {
             setRecentlySeen(seenIds);          // exclude these from next game start
-            setStats(s => ({ gamesPlayed: s.gamesPlayed+1, bestScore: Math.max(s.bestScore, score), totalCorrect: s.totalCorrect+correct }));
+            const res = { score, correct, wrong: wrongCount, bestStreak, mode: "Solo Innings" };
+            const board = { matchId: newMatchId(), score, correct, wrong: wrongCount, bestStreak };
+            if (user) {
+              const next = recordMatch(stats, res);
+              setStats(next); saveLocalStats(user.uid, next); saveCloudStats(user.uid, next);
+              queueMatchForBoard(user, board);
+            } else {
+              guestMatchesRef.current = [...guestMatchesRef.current, board].slice(-30);
+              guestStatsRef.current = recordMatch(guestStatsRef.current, res);
+              setStats(s => recordMatch(s, res));
+            }
             setScreen("home");
           }}
           answeredCorrectly={answered}
