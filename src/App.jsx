@@ -3713,6 +3713,10 @@ html,body{background:#080B16!important;min-height:100%;height:auto!important}
   .hn-right .hs-user-avatar-fallback{font-size:16px}
 }
 @media (prefers-reduced-motion:reduce){.hn-drawer-wrap,.hn-drawer-item,.hn-burger-lines i{transition:none}}
+
+/* ── Quiz: HUD (hearts, lifelines, points) stays pinned under the status bar ── */
+.qs-root{overflow:visible;overflow:clip}
+.qs-topbar{position:sticky;top:0;z-index:40;margin:calc(-20px - env(safe-area-inset-top,0px)) calc(-16px - env(safe-area-inset-right,0px)) -4px calc(-16px - env(safe-area-inset-left,0px));padding:calc(20px + env(safe-area-inset-top,0px)) calc(16px + env(safe-area-inset-right,0px)) 10px calc(16px + env(safe-area-inset-left,0px));background:rgba(8,11,22,0.9);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-bottom:1px solid rgba(60,75,120,0.5)}
 `}</style>
 
       {loadError && (
